@@ -4,6 +4,11 @@ use crate::error::JsonRepairErrorKind;
 use super::JsonRepairer;
 use super::Result;
 
+// Match only these schemes, ignoring ASCII case without rewriting the URL.
+const URL_SCHEMES: &[&str] = &[
+    "http:", "https:", "ftp:", "mailto:", "file:", "data:", "irc:",
+];
+
 impl JsonRepairer {
     /// Parse a quoted string value.
     pub(super) fn parse_string(&mut self, is_wrapper_argument: bool) -> Result<bool> {
@@ -639,23 +644,16 @@ impl JsonRepairer {
     }
 
     fn has_url_scheme_at(&self, start: usize) -> bool {
-        self.matches_at(start, "http://")
-            || self.matches_at(start, "https://")
-            || self.matches_at(start, "ftp://")
-            || self.matches_at(start, "mailto://")
-            || self.matches_at(start, "file://")
-            || self.matches_at(start, "data://")
-            || self.matches_at(start, "irc://")
+        URL_SCHEMES.iter().any(|scheme| {
+            let end = start + scheme.len();
+            self.matches_at(end, "//") && self.slice_eq_ignore_ascii_case(start, end, scheme)
+        })
     }
 
     pub(super) fn ends_with_url_scheme(&self, start: usize, slash_idx: usize) -> bool {
-        [
-            "http:", "https:", "ftp:", "mailto:", "file:", "data:", "irc:",
-        ]
-        .iter()
-        .any(|scheme| {
+        URL_SCHEMES.iter().any(|scheme| {
             slash_idx >= start + scheme.len()
-                && self.slice_eq(slash_idx - scheme.len(), slash_idx, scheme)
+                && self.slice_eq_ignore_ascii_case(slash_idx - scheme.len(), slash_idx, scheme)
         })
     }
 

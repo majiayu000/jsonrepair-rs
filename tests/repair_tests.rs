@@ -867,6 +867,35 @@ fn unquoted_url_as_string() {
 }
 
 #[test]
+fn mixed_case_url_schemes_preserve_content_and_following_fields() {
+    for scheme in ["HTTP", "HtTpS", "FtP", "MAILTO", "File", "Data", "IRC"] {
+        let url = format!("{scheme}://Example.org/A+b;c?X=1#Part");
+        let input = format!("{{url:{url},next:2}}");
+        let expected = format!("{{\"url\":\"{url}\",\"next\":2}}");
+        for policy in [
+            RepairOptions::new(),
+            RepairOptions::new().with_preserve_comment_markers(true),
+            RepairOptions::new().with_decode_unquoted_escapes(true),
+        ] {
+            assert_eq!(jsonrepair_with_options(&input, policy).unwrap(), expected);
+        }
+    }
+}
+
+#[test]
+fn mixed_case_url_schemes_keep_wrapper_and_missing_quote_boundaries() {
+    ok(
+        "{links:cb(1,HtTps://Example.org/A,a:b),next:2}",
+        r#"{"links":[1,"HtTps://Example.org/A","a:b"],"next":2}"#,
+    );
+    ok(
+        r#"["See HTTPS://Example.org/A/,2]"#,
+        r#"["See HTTPS://Example.org/A/",2]"#,
+    );
+    ok("{url:// note\n2,next:3}", "{\"url\":\n2,\"next\":3}");
+}
+
+#[test]
 fn url_parentheses_stop_owning_delimiters_after_non_url_text() {
     let policy = RepairOptions::new().with_preserve_comment_markers(true);
     let repaired = jsonrepair_with_options("{url:https://x/a( text,next:2}", policy).unwrap();
