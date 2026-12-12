@@ -169,7 +169,7 @@ impl JsonRepairer {
             if self.peek() == Some('/') {
                 if self.pos + 1 < self.chars.len() && self.chars[self.pos + 1] == '/' {
                     self.pos += 2;
-                    self.skip_until_newline();
+                    self.pos = self.line_comment_end(self.pos);
                     continue;
                 }
 
@@ -191,7 +191,7 @@ impl JsonRepairer {
 
             if self.peek() == Some('#') {
                 self.pos += 1;
-                self.skip_until_newline();
+                self.pos = self.line_comment_end(self.pos);
                 continue;
             }
 
@@ -240,12 +240,15 @@ impl JsonRepairer {
         }
     }
 
-    /// Advance cursor until newline or end of input.
-    #[inline(always)]
-    pub(super) fn skip_until_newline(&mut self) {
-        while self.pos < self.chars.len() && self.chars[self.pos] != '\n' {
-            self.pos += 1;
+    /// Leave the complete line ending for the whitespace parser.
+    fn line_comment_end(&self, mut cursor: usize) -> usize {
+        while self
+            .peek_at(cursor)
+            .is_some_and(|ch| !matches!(ch, '\r' | '\n'))
+        {
+            cursor += 1;
         }
+        cursor
     }
 
     /// Check if `pattern` matches at position `pos` in the input.

@@ -241,9 +241,7 @@ impl JsonRepairer {
                 && !in_url
                 && ((c == '/' && self.peek_at(cursor + 1) == Some('/')) || c == '#')
             {
-                while self.peek_at(cursor).is_some_and(|ch| ch != '\n') {
-                    cursor += 1;
-                }
+                cursor = self.line_comment_end(cursor);
                 continue;
             }
             if !in_url && c == '/' {
