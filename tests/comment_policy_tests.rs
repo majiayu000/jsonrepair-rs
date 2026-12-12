@@ -217,6 +217,32 @@ fn keeps_default_comment_stripping() {
 }
 
 #[test]
+fn line_comments_keep_line_endings_and_following_values() {
+    for marker in ["//", "#"] {
+        for eol in ["\r", "\r\n", "\n"] {
+            let input = format!("{{\"a\":1,{marker} note{eol}\"b\":2}}");
+            let expected = format!("{{\"a\":1,{eol}\"b\":2}}");
+            assert_eq!(jsonrepair(&input).unwrap(), expected);
+            assert!(jsonrepair_with_options(&input, RepairOptions::strict()).is_err());
+
+            let array = format!("[1,{marker} note{eol}2]");
+            assert_eq!(jsonrepair(&array).unwrap(), format!("[1,{eol}2]"));
+        }
+    }
+}
+
+#[test]
+fn wrapper_lookahead_ends_line_comments_at_the_same_boundary() {
+    for marker in ["//", "#"] {
+        for eol in ["\r", "\r\n", "\n"] {
+            let input = format!("{{x:callback(1,{marker} note{eol}foo,a:b),y:2}}");
+            let expected = format!("{{\"x\":[1,{eol}\"foo\",\"a:b\"],\"y\":2}}");
+            assert_eq!(jsonrepair(&input).unwrap(), expected);
+        }
+    }
+}
+
+#[test]
 fn keeps_valid_quoted_json_identical() {
     let input = r##"{"plan":"# Title\n// example\n/* text */","path":"C:\\new\\table.txt"}"##;
     assert_content(input, input);
