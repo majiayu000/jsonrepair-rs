@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.8 (unreleased)
+
+Release notes are in [`docs/releases/v0.2.8.md`](docs/releases/v0.2.8.md).
+
+### Fixed
+
+- Preserve embedded quotes at the end of a malformed string value instead of
+  turning part of the value into a new object key or array element ([#98]).
+
+[#98]: https://github.com/majiayu000/jsonrepair-rs/issues/98
+
 ## 0.2.7 - 2026-11-16
 
 Release notes are in [`docs/releases/v0.2.7.md`](docs/releases/v0.2.7.md).
