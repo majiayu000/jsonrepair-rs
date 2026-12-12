@@ -9,8 +9,9 @@
 
 Repair malformed JSON-like text and return valid JSON text.
 
-Version **0.2.7** fixes CRLF continuations and native CLI output paths.
-See the [release notes](docs/releases/v0.2.7.md) for scope and verification boundaries.
+The latest published version, **0.2.7**, fixes CRLF continuations and native CLI output paths. See the [0.2.7 release notes](docs/releases/v0.2.7.md).
+
+The **0.2.8** release candidate fixes embedded quotes at the end of string values. It is not yet available on crates.io. See the [0.2.8 release notes](docs/releases/v0.2.8.md) for scope and verification.
 
 `jsonrepair-rs` is a Rust-native repair library for applications that receive
 structured JSON from LLMs, copied JavaScript/Python/MongoDB snippets, markdown
