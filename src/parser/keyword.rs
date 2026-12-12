@@ -16,8 +16,9 @@ impl JsonRepairer {
         }
 
         let replacement = match self.keyword_replacement(start, self.pos) {
-            Some(value) => value,
-            None => {
+            // The identifier scan is ASCII-only. A label like NaN值 is still one word.
+            Some(value) if !self.peek().is_some_and(char::is_alphanumeric) => value,
+            _ => {
                 self.pos = start;
                 return self.parse_unquoted_string(false, is_wrapper_argument);
             }
