@@ -292,6 +292,33 @@ fn case_insensitive_keywords() {
     ok("undefined", "null");
 }
 
+#[test]
+fn keyword_prefixes_in_unquoted_unicode_labels_stay_one_value() {
+    for label in [
+        "NaN值",
+        "True值",
+        "False例",
+        "null项",
+        "None型",
+        "Infinity符号",
+        "undefined变量",
+        "TRUE２",
+    ] {
+        ok(&format!("[{label},2]"), &format!("[\"{label}\",2]"));
+    }
+}
+
+#[test]
+fn unicode_labels_keep_object_and_wrapper_boundaries() {
+    ok(
+        "{label:None型,active:True}",
+        r#"{"label":"None型","active":true}"#,
+    );
+    ok("callback(NaN值,false)", r#"["NaN值",false]"#);
+    // A separated keyword or an adjacent quoted value still ends the token.
+    ok(r#"[True 2,False"值",None]"#, r#"[true, 2,false,"值",null]"#);
+}
+
 // ── 11. JavaScript keywords ──────────────────────────────────
 
 #[test]
