@@ -354,7 +354,7 @@ impl JsonRepairer {
             .all(|(i, c)| self.chars[start + i] == c)
     }
 
-    fn slice_eq_ignore_ascii_case(&self, start: usize, end: usize, text: &str) -> bool {
+    pub(super) fn slice_eq_ignore_ascii_case(&self, start: usize, end: usize, text: &str) -> bool {
         if end - start != text.len() {
             return false;
         }
