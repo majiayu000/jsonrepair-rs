@@ -6,7 +6,7 @@ use super::Result;
 
 impl JsonRepairer {
     pub fn repair(mut self) -> Result<String> {
-        self.parse_markdown_wrapped_open();
+        let opened_fence = self.parse_markdown_wrapped_open();
 
         let processed = self.parse_value(false)?;
         if !processed {
@@ -22,11 +22,22 @@ impl JsonRepairer {
             ));
         }
 
-        self.parse_markdown_wrapped_close();
+        let closed_fence = self.parse_markdown_wrapped_close();
 
         let processed_comma = self.parse_char(',');
         if processed_comma {
             self.parse_whitespace_and_comments();
+            // A trailing comma inside a fenced block can leave its closing
+            // backticks looking like a second value. Keep tagged openers intact.
+            if opened_fence
+                && !closed_fence
+                && self.matches_at(self.pos, "```")
+                && !self
+                    .peek_at(self.pos + 3)
+                    .is_some_and(chars::is_identifier_char)
+            {
+                self.parse_markdown_wrapped_close();
+            }
         }
 
         if self.peek().is_some_and(chars::is_start_of_value)
