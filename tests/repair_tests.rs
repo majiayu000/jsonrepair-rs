@@ -235,6 +235,52 @@ fn equals_as_colon() {
     ok(r#"{"a" = 1}"#, r#"{"a" : 1}"#);
 }
 
+#[test]
+fn quoted_keys_can_end_before_equals() {
+    for (input, expected) in [
+        (r#"{"name"="Ada"}"#, r#"{"name":"Ada"}"#),
+        // The missing brace must not turn the value into part of the key.
+        (r#"{"name"="Ada""#, r#"{"name":"Ada"}"#),
+        (r#"{"a,b" = 1, "b":2}"#, r#"{"a,b" : 1, "b":2}"#),
+        (r#"{'name'/* note */='a=b'}"#, r#"{"name":"a=b"}"#),
+        (r#"{"rows"=[{"id"="A1"}]}"#, r#"{"rows":[{"id":"A1"}]}"#),
+    ] {
+        ok(input, expected);
+        assert!(jsonrepair_with_options(input, RepairOptions::strict()).is_err());
+        assert_eq!(
+            jsonrepair_with_options(expected, RepairOptions::strict()).unwrap(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn equals_inside_strings_is_still_content() {
+    let valid = r#"{"a=b":"x=y"}"#;
+    ok(valid, valid);
+    assert_eq!(
+        jsonrepair_with_options(valid, RepairOptions::strict()).unwrap(),
+        valid
+    );
+    ok(r#"{"notes":"f"="g"}"#, r#"{"notes":"f\"=\"g"}"#);
+}
+
+#[test]
+fn an_explicit_colon_after_a_quoted_fragment_still_ends_the_key() {
+    ok(r#"{"a"="b":2}"#, r#"{"a\"=\"b":2}"#);
+    ok(r#"{"a"=b":2}"#, r#"{"a\"=b":2}"#);
+    ok(r#"{"a" = "b:c" : 2}"#, r#"{"a\" = \"b:c" : 2}"#);
+    ok(r#"{"a"="b:c"}"#, r#"{"a":"b:c"}"#);
+    ok(r#"{"a"="b", "c":2}"#, r#"{"a":"b", "c":2}"#);
+    ok(r#"{"a"={"b":2}}"#, r#"{"a":{"b":2}}"#);
+    ok(r#"{"a"=null":2}"#, r#"{"a\"=null":2}"#);
+    ok(
+        r#"{"id":1,"a"="b"/* gap */:{"x"="y":2},"note"="v:w"}"#,
+        r#"{"id":1,"a\"=\"b":{"x\"=\"y":2},"note":"v:w"}"#,
+    );
+    err_exact(r#"{"a"='b':2}"#, "Object key expected", 8);
+}
+
 // ── 8. Missing value ────────────────────────────────────────
 
 #[test]

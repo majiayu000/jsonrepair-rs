@@ -125,6 +125,7 @@ impl JsonRepairer {
                         || next.is_none()
                         || next.is_some_and(|ch| {
                             chars::is_delimiter(ch)
+                                || (is_key && ch == '=')
                                 || chars::is_quote(ch)
                                 || next_value_is_number(ch)
                         }))
