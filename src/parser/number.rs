@@ -5,7 +5,7 @@ use super::Result;
 
 impl JsonRepairer {
     #[inline(always)]
-    pub(super) fn parse_plus_number(&mut self) -> Result<bool> {
+    pub(super) fn parse_plus_number(&mut self, is_wrapper_argument: bool) -> Result<bool> {
         if self.peek() != Some('+') {
             return Ok(false);
         }
@@ -14,7 +14,7 @@ impl JsonRepairer {
         let output_start = self.output.len();
         self.pos += 1;
 
-        if self.parse_number()? {
+        if self.parse_number(is_wrapper_argument)? {
             return Ok(true);
         }
 
@@ -24,10 +24,11 @@ impl JsonRepairer {
     }
 
     #[inline(always)]
-    pub(super) fn parse_number(&mut self) -> Result<bool> {
+    pub(super) fn parse_number(&mut self, is_wrapper_argument: bool) -> Result<bool> {
         let len = self.chars.len();
         let start = self.pos;
         let mut append_trailing_zero = false;
+        let mut empty_fraction = None;
         let mut has_leading_dot = false;
         let mut has_invalid_leading_zero = false;
         // Exponent (`e`/`E`) is only valid after at least one integer or fraction
@@ -88,6 +89,12 @@ impl JsonRepairer {
                     self.pos += 1;
                     if self.at_end_of_number() {
                         append_trailing_zero = true;
+                    } else if integer_digits > 0
+                        && !has_invalid_leading_zero
+                        && matches!(self.peek(), Some('e' | 'E'))
+                    {
+                        // Defer insertion until the entire exponent is known to be numeric.
+                        empty_fraction = Some(self.pos);
                     } else if self.pos >= len || !chars::is_digit(self.chars[self.pos]) {
                         self.pos = start;
                         return Ok(false);
@@ -109,7 +116,7 @@ impl JsonRepairer {
                 if self.pos < len && matches!(self.chars[self.pos], '-' | '+') {
                     self.pos += 1;
                 }
-                if self.at_end_of_number() {
+                if self.at_end_of_number() && empty_fraction.is_none() {
                     append_trailing_zero = true;
                 } else if self.pos >= len || !chars::is_digit(self.chars[self.pos]) {
                     self.pos = start;
@@ -126,6 +133,19 @@ impl JsonRepairer {
         if !append_trailing_zero && !self.at_end_of_number() {
             self.pos = start;
             return Ok(false);
+        }
+
+        if let Some(exponent) = empty_fraction {
+            // The plus parser has consumed the optional prefix already.
+            let double_sign = self.chars[start] == '-' && self.chars[..start].last() == Some(&'+');
+            if double_sign || !self.ends_empty_fraction_number(is_wrapper_argument) {
+                self.pos = start;
+                return Ok(false);
+            }
+            self.push_slice_to_output(start, exponent);
+            self.output.push('0');
+            self.push_slice_to_output(exponent, self.pos);
+            return Ok(true);
         }
 
         if self.pos > start {
@@ -177,6 +197,26 @@ impl JsonRepairer {
         }
         if append_trailing_zero {
             self.output.push('0');
+        }
+    }
+
+    // A space or slash alone can be part of a label like "1.e3 units" or "1.e3/tag".
+    fn ends_empty_fraction_number(&self, is_wrapper_argument: bool) -> bool {
+        let mut next = self.pos;
+        while self
+            .peek_at(next)
+            .is_some_and(|c| chars::is_whitespace(c) && c != '\n')
+        {
+            next += 1;
+        }
+        match self.peek_at(next) {
+            None | Some(',' | ']' | '}' | ';' | '\n') => true,
+            Some(')') => is_wrapper_argument,
+            Some('/') => {
+                !self.options.preserve_comment_markers
+                    && matches!(self.peek_at(next + 1), Some('/' | '*'))
+            }
+            _ => false,
         }
     }
 
