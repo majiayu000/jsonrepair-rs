@@ -48,6 +48,26 @@ fn repairs_stdin_to_stdout() {
 }
 
 #[test]
+fn reports_buffered_stdout_errors() -> std::io::Result<()> {
+    let mut child = Command::new(bin())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+
+    // Close the reader before supplying input. The short result has no newline,
+    // so a line-buffered stdout may not see the broken pipe until flush.
+    drop(child.stdout.take().unwrap());
+    child.stdin.take().unwrap().write_all(b"{name: 'Ada'}")?;
+    let output = child.wait_with_output()?;
+
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("failed to write repaired JSON"), "{stderr}");
+    Ok(())
+}
+
+#[test]
 fn repairs_url_with_following_prose() {
     for (input, expected) in [
         (
