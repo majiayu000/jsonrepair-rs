@@ -3,7 +3,7 @@ use std::{
     ffi::{OsStr, OsString},
     fmt, fs,
     fs::File,
-    io::{self, Read},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
     process,
 };
@@ -86,6 +86,7 @@ fn repair_to_output(input: &mut dyn Read, output_path: Option<&Path>) -> Result<
         let stdout = io::stdout();
         let mut output = stdout.lock();
         jsonrepair_reader_to_writer(input, &mut output)?;
+        output.flush().map_err(JsonRepairStreamError::Write)?;
     }
 
     Ok(())
