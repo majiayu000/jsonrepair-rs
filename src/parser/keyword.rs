@@ -16,8 +16,7 @@ impl JsonRepairer {
         }
 
         let replacement = match self.keyword_replacement(start, self.pos) {
-            // The identifier scan is ASCII-only. A label like NaN值 is still one word.
-            Some(value) if !self.peek().is_some_and(char::is_alphanumeric) => value,
+            Some(value) if !self.continues_unquoted_label() => value,
             _ => {
                 self.pos = start;
                 return self.parse_unquoted_string(false, is_wrapper_argument);
@@ -26,6 +25,20 @@ impl JsonRepairer {
 
         self.output.push_str(replacement);
         Ok(true)
+    }
+
+    fn continues_unquoted_label(&self) -> bool {
+        // The ASCII identifier scan stops inside labels such as NaN值,
+        // false-positive, None.txt and null@example.org. Require a letter
+        // after punctuation so adjacent numbers like true-1 still split.
+        match self.peek() {
+            Some(ch @ ('-' | '.' | '@')) => {
+                self.peek_at(self.pos + 1).is_some_and(char::is_alphabetic)
+                    && (ch != '-' || self.non_finite_end(self.pos + 1).is_none())
+            }
+            Some(ch) => ch.is_alphanumeric(),
+            None => false,
+        }
     }
 
     /// Parse signed special values like `-Infinity` and `+NaN`.
@@ -43,26 +56,8 @@ impl JsonRepairer {
             }
             break;
         }
-        if !self.peek().is_some_and(chars::is_identifier_start) {
-            self.pos = start;
-            return Ok(false);
-        }
-
-        let token_start = self.pos;
-        while self.peek().is_some_and(chars::is_identifier_char) {
-            self.pos += 1;
-        }
-
-        if !self.at_token_boundary() {
-            self.pos = start;
-            return Ok(false);
-        }
-
-        let token_len = self.pos - token_start;
-        if (token_len == 3 && self.is_case_insensitive_keyword(token_start, self.pos, "nan"))
-            || (token_len == 8
-                && self.is_case_insensitive_keyword(token_start, self.pos, "infinity"))
-        {
+        if let Some(end) = self.non_finite_end(self.pos) {
+            self.pos = end;
             self.output.push_str("null");
             return Ok(true);
         }
@@ -115,10 +110,16 @@ impl JsonRepairer {
             .all(|(offset, expected)| self.chars[start + offset].eq_ignore_ascii_case(&expected))
     }
 
-    fn at_token_boundary(&self) -> bool {
-        match self.peek() {
-            None => true,
-            Some(c) => chars::is_delimiter(c) || chars::is_whitespace(c),
-        }
+    // Use the same boundary when a missing comma precedes -NaN or -Infinity.
+    fn non_finite_end(&self, start: usize) -> Option<usize> {
+        ["nan", "infinity"].iter().find_map(|word| {
+            let end = start + word.len();
+            (end <= self.chars.len()
+                && self.is_case_insensitive_keyword(start, end, word)
+                && self
+                    .peek_at(end)
+                    .map_or(true, |c| chars::is_delimiter(c) || chars::is_whitespace(c)))
+            .then_some(end)
+        })
     }
 }
