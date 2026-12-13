@@ -66,10 +66,11 @@ pub fn is_delimiter(c: char) -> bool {
     )
 }
 
-/// Check whether a character can start a JSON value.
+/// Look ahead for a value, including an unquoted Unicode label.
+/// Numeric parsing still uses ASCII digits only.
 #[inline]
 pub fn is_start_of_value(c: char) -> bool {
-    is_quote(c) || matches!(c, '[' | '{' | '-' | '+' | '.' | '_') || c.is_ascii_alphanumeric()
+    is_quote(c) || matches!(c, '[' | '{' | '-' | '+' | '.' | '_') || c.is_alphanumeric()
 }
 
 /// Characters that can occur in a URL.
