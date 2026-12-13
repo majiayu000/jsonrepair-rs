@@ -274,6 +274,37 @@ fn keeps_regex_repair_for_non_comment_slashes() {
 }
 
 #[test]
+fn slashes_inside_regex_character_classes_are_data() {
+    for (input, expected) in [
+        (
+            r"{path:/[^/]+/g,limit:2}",
+            r#"{"path":"/[^/]+/g","limit":2}"#,
+        ),
+        (r"[/[a/b]/i,2]", r#"["/[a/b]/i",2]"#),
+        (r"/[\]/]/", r#""/[\\]/]/""#),
+        (r"/\[/i", r#""/\\[/i""#),
+        (r"/[^/]{1,3}/g", r#""/[^/]{1,3}/g""#),
+        (r"/[unfinished/i", r#""/[unfinished/i""#),
+        (r"[[/[abc/i],/def/i]", r#"[["/[abc/i"],"/def/i"]"#),
+        (
+            r"{x:/[abc/i,y:/[a-z]+/g}",
+            r#"{"x":"/[abc/i","y":"/[a-z]+/g"}"#,
+        ),
+    ] {
+        assert_eq!(jsonrepair(input).unwrap(), expected, "{input}");
+        assert_content(input, expected);
+    }
+}
+
+#[test]
+fn wrapper_lookahead_skips_the_whole_regex_character_class() {
+    let input = r"{x:cb(1,/[/}]/g,a:b),y:2}";
+    let expected = r#"{"x":[1,"/[/}]/g","a:b"],"y":2}"#;
+    assert_eq!(jsonrepair(input).unwrap(), expected);
+    assert_content(input, expected);
+}
+
+#[test]
 fn preserves_embedded_slashes_in_unquoted_content() {
     for (input, expected) in [
         (r#"{"note": foo/bar}"#, r#"{"note": "foo/bar"}"#),
