@@ -69,6 +69,51 @@ impl JsonRepairer {
         false
     }
 
+    /// Return the end of a regex-like token, including its flags. Both parsing
+    /// and wrapper lookahead must ignore unescaped slashes inside a class.
+    pub(super) fn regex_end(&self, mut pos: usize) -> Option<usize> {
+        let mut escaped = false;
+        let mut in_class = false;
+        let mut fallback = None;
+        while let Some(c) = self.peek_at(pos) {
+            if matches!(c, '\n' | '\r') {
+                break;
+            }
+            if !escaped {
+                match c {
+                    '[' if in_class && fallback.is_some() => break,
+                    '[' => in_class = true,
+                    ']' => in_class = false,
+                    '/' => {
+                        let mut end = pos + 1;
+                        while self.peek_at(end).is_some_and(|ch| ch.is_ascii_alphabetic()) {
+                            end += 1;
+                        }
+                        if !in_class {
+                            // An unmatched '[' may have led us into the next value.
+                            if fallback.is_some()
+                                && self.peek_at(end).is_some_and(|ch| {
+                                    !chars::is_whitespace(ch)
+                                        && !self.matches_at(end, "//")
+                                        && !self.matches_at(end, "/*")
+                                        && !matches!(ch, ',' | '}' | ']' | ')' | ';' | '#')
+                                })
+                            {
+                                break;
+                            }
+                            return Some(end);
+                        }
+                        fallback.get_or_insert(end);
+                    }
+                    _ => {}
+                }
+            }
+            escaped = c == '\\' && !escaped;
+            pos += 1;
+        }
+        fallback
+    }
+
     pub(super) fn parse_regex_as_string(&mut self, is_wrapper_argument: bool) -> Result<bool> {
         if self.peek() != Some('/') {
             return Ok(false);
@@ -77,6 +122,7 @@ impl JsonRepairer {
         self.output.push('"');
         self.output.push('/');
         let mut escaped = false;
+        let regex_end = self.regex_end(self.pos);
         let mut parenthesis_depth = 0usize;
         let mut in_character_class = false;
         let mut wrapper_boundary = None;
@@ -120,18 +166,11 @@ impl JsonRepairer {
                         }
                     }
                     self.pos += 1;
-                    if c == '/' && !escaped {
-                        self.output.push('/');
-                        while self.peek().is_some_and(|flag| flag.is_ascii_alphabetic()) {
-                            let flag = self.chars[self.pos];
-                            self.push_string_char(flag);
-                            self.pos += 1;
-                        }
+                    self.push_string_char(c);
+                    if Some(self.pos) == regex_end {
                         self.output.push('"');
                         return Ok(true);
                     }
-
-                    self.push_string_char(c);
                     escaped = c == '\\' && !escaped;
                 }
             }

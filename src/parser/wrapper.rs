@@ -245,29 +245,8 @@ impl JsonRepairer {
                 continue;
             }
             if !in_url && c == '/' {
-                let mut regex_cursor = cursor + 1;
-                let mut escaped = false;
-                let mut regex_end = None;
-                while let Some(regex_char) = self.peek_at(regex_cursor) {
-                    if matches!(regex_char, '\n' | '\r') {
-                        break;
-                    }
-                    regex_cursor += 1;
-                    // Match the existing regex parser's unescaped-slash boundary.
-                    if regex_char == '/' && !escaped {
-                        regex_end = Some(regex_cursor);
-                        break;
-                    }
-                    escaped = regex_char == '\\' && !escaped;
-                }
-                if let Some(end) = regex_end {
+                if let Some(end) = self.regex_end(cursor + 1) {
                     cursor = end;
-                    while self
-                        .peek_at(cursor)
-                        .is_some_and(|ch| ch.is_ascii_alphabetic())
-                    {
-                        cursor += 1;
-                    }
                     continue;
                 }
             }
