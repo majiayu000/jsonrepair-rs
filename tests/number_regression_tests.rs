@@ -1,4 +1,4 @@
-use jsonrepair_rs::jsonrepair;
+use jsonrepair_rs::{jsonrepair, jsonrepair_with_options, JsonRepairErrorKind, RepairOptions};
 
 fn assert_repaired_json(input: &str) {
     let repaired = jsonrepair(input).unwrap_or_else(|err| {
@@ -37,4 +37,63 @@ fn plus_prefixed_exponent_only_tokens_are_rejected() {
             "plus-prefixed exponent-only token {input:?} must not repair to invalid JSON"
         );
     }
+}
+
+#[test]
+fn empty_fraction_before_complete_exponent_keeps_numbers() {
+    for (input, expected) in [
+        ("1.e3", "1.0e3"),
+        ("NumberDecimal(1.e3)", "1.0e3"),
+        ("-2.E-3", "-2.0E-3"),
+        ("{ratio:+4.e+05}", r#"{"ratio":4.0e+05}"#),
+        ("[0.e0,1.e+3,-0.E-2]", "[0.0e0,1.0e+3,-0.0E-2]"),
+        ("1.e3\n-2.E-3", "[\n1.0e3,\n-2.0E-3\n]"),
+        ("[1.e3 /* note */ ,2.]", "[1.0e3  ,2.0]"),
+    ] {
+        let repaired = jsonrepair(input).unwrap();
+        assert_eq!(repaired, expected, "{input:?}");
+        serde_json::from_str::<serde_json::Value>(&repaired).unwrap();
+        assert_eq!(
+            jsonrepair_with_options(input, RepairOptions::strict())
+                .unwrap_err()
+                .kind,
+            JsonRepairErrorKind::StrictModeViolation,
+        );
+        assert_eq!(
+            jsonrepair_with_options(&repaired, RepairOptions::strict()).unwrap(),
+            repaired
+        );
+    }
+}
+
+#[test]
+fn empty_fraction_does_not_coerce_lookalikes() {
+    for input in [
+        "1.e",
+        "1.E-",
+        "1.exp",
+        ".e3",
+        "01.e3",
+        "-01.E-3",
+        "1.e3.4",
+        "1.e3kg",
+        "1.e3 units",
+        "1.e3)",
+        "1.e3:42",
+    ] {
+        assert_eq!(jsonrepair(input).unwrap(), format!("\"{input}\""));
+    }
+    for input in ["1.e+", "+-1.e3", "+1.e", "+1.e3kg"] {
+        assert!(jsonrepair(input).is_err(), "{input:?}");
+    }
+    let quoted = r#"["1.e3","-2.E-3","1.e+3"]"#;
+    assert_eq!(jsonrepair(quoted).unwrap(), quoted);
+    assert_eq!(
+        jsonrepair_with_options(
+            "1.e3//tag",
+            RepairOptions::default().with_preserve_comment_markers(true)
+        )
+        .unwrap(),
+        r#""1.e3//tag""#,
+    );
 }

@@ -69,7 +69,7 @@ impl JsonRepairer {
         {
             finish!(self.parse_string(is_wrapper_argument)?);
         }
-        if c == Some('+') && self.parse_plus_number()? {
+        if c == Some('+') && self.parse_plus_number(is_wrapper_argument)? {
             finish!(true);
         }
         if matches!(c, Some('+') | Some('-')) && self.parse_signed_keyword()? {
@@ -77,7 +77,7 @@ impl JsonRepairer {
         }
         if (c.is_some_and(chars::is_number_start)
             || (c == Some('.') && self.peek_at(self.pos + 1).is_some_and(chars::is_digit)))
-            && self.parse_number()?
+            && self.parse_number(is_wrapper_argument)?
         {
             finish!(true);
         }
