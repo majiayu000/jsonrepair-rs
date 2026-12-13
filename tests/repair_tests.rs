@@ -265,6 +265,22 @@ fn equals_inside_strings_is_still_content() {
     ok(r#"{"notes":"f"="g"}"#, r#"{"notes":"f\"=\"g"}"#);
 }
 
+#[test]
+fn an_explicit_colon_after_a_quoted_fragment_still_ends_the_key() {
+    ok(r#"{"a"="b":2}"#, r#"{"a\"=\"b":2}"#);
+    ok(r#"{"a"=b":2}"#, r#"{"a\"=b":2}"#);
+    ok(r#"{"a" = "b:c" : 2}"#, r#"{"a\" = \"b:c" : 2}"#);
+    ok(r#"{"a"="b:c"}"#, r#"{"a":"b:c"}"#);
+    ok(r#"{"a"="b", "c":2}"#, r#"{"a":"b", "c":2}"#);
+    ok(r#"{"a"={"b":2}}"#, r#"{"a":{"b":2}}"#);
+    ok(r#"{"a"=null":2}"#, r#"{"a\"=null":2}"#);
+    ok(
+        r#"{"id":1,"a"="b"/* gap */:{"x"="y":2},"note"="v:w"}"#,
+        r#"{"id":1,"a\"=\"b":{"x\"=\"y":2},"note":"v:w"}"#,
+    );
+    err_exact(r#"{"a"='b':2}"#, "Object key expected", 8);
+}
+
 // ── 8. Missing value ────────────────────────────────────────
 
 #[test]
