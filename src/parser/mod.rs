@@ -31,7 +31,6 @@ pub struct JsonRepairer {
 
 impl JsonRepairer {
     pub fn new(input: &str, options: RepairOptions) -> Self {
-        let input = chars::strip_bom(input);
         Self {
             chars: input.chars().collect(),
             pos: 0,
