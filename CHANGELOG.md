@@ -1,15 +1,38 @@
 # Changelog
 
-## 0.2.8 (unreleased)
+## 0.2.8 - 2026-12-14
 
 Release notes are in [`docs/releases/v0.2.8.md`](docs/releases/v0.2.8.md).
 
 ### Fixed
 
 - Preserve embedded quotes at the end of a malformed string value instead of
-  turning part of the value into a new object key or array element ([#98]).
+  turning part of the value into a new object key or array element ([#98], [#99]).
+- Stop `//` line comments at bare CR (`\r`) as well as LF (`\n`) ([#101]).
+- Preserve mixed-case unquoted URLs and following fields ([#102]), unquoted
+  Unicode labels with keyword prefixes ([#103], [#108]), and Unicode labels at
+  value boundaries ([#110]).
+- Keep slashes inside regex character classes intact ([#104]), preserve the
+  root type after a trailing comma in fenced JSON ([#105]), keep complete
+  exponents after a trailing decimal point numeric ([#106]), and keep quoted
+  values separate from keys followed by `=` ([#109]).
+- Report error offsets against the original UTF-8 BOM-prefixed input ([#111]).
+- Report failed buffered stdout flushes in the CLI instead of silently
+  succeeding ([#107]).
 
 [#98]: https://github.com/majiayu000/jsonrepair-rs/issues/98
+[#99]: https://github.com/majiayu000/jsonrepair-rs/pull/99
+[#101]: https://github.com/majiayu000/jsonrepair-rs/pull/101
+[#102]: https://github.com/majiayu000/jsonrepair-rs/pull/102
+[#103]: https://github.com/majiayu000/jsonrepair-rs/pull/103
+[#104]: https://github.com/majiayu000/jsonrepair-rs/pull/104
+[#105]: https://github.com/majiayu000/jsonrepair-rs/pull/105
+[#106]: https://github.com/majiayu000/jsonrepair-rs/pull/106
+[#107]: https://github.com/majiayu000/jsonrepair-rs/pull/107
+[#108]: https://github.com/majiayu000/jsonrepair-rs/pull/108
+[#109]: https://github.com/majiayu000/jsonrepair-rs/pull/109
+[#110]: https://github.com/majiayu000/jsonrepair-rs/pull/110
+[#111]: https://github.com/majiayu000/jsonrepair-rs/pull/111
 
 ## 0.2.7 - 2026-11-16
 
