@@ -322,8 +322,18 @@ fn repair_with_options(input: &str, options: RepairOptions) -> Result<String, Js
     } else {
         options
     };
-    let repairer = parser::JsonRepairer::new(input, parser_options);
-    let repaired = repairer.repair()?;
+    let body = chars::strip_bom(input);
+    let repairer = parser::JsonRepairer::new(body, parser_options);
+    let repaired = repairer.repair().map_err(|mut error| {
+        // Parser offsets exclude the leading BOM, which is one input character.
+        if body.len() != input.len() {
+            error.position += 1;
+            if error.line == 1 {
+                error.column += 1;
+            }
+        }
+        error
+    })?;
 
     if options.strict {
         reject_if_changed(input, &repaired)?;
