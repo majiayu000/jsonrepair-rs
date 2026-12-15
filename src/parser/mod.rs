@@ -331,17 +331,7 @@ impl JsonRepairer {
     }
 
     fn compute_line_col(&self, pos: usize) -> (usize, usize) {
-        let mut line = 1;
-        let mut col = 1;
-        for &c in self.chars.iter().take(pos) {
-            if c == '\n' {
-                line += 1;
-                col = 1;
-            } else {
-                col += 1;
-            }
-        }
-        (line, col)
+        crate::line_column(self.chars.iter().take(pos).copied())
     }
 
     pub(super) fn error_kind(&self, msg: &str, kind: JsonRepairErrorKind) -> JsonRepairError {
