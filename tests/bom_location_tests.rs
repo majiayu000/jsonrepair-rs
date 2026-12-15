@@ -45,3 +45,30 @@ fn bom_does_not_shift_strict_or_input_limit_diagnostics() {
     assert_eq!(error.kind, JsonRepairErrorKind::InputTooLarge);
     assert_eq!((error.position, error.line, error.column), (0, 0, 0));
 }
+
+#[test]
+fn all_line_endings_have_consistent_parser_and_strict_coordinates() {
+    for end in ["\r", "\n", "\r\n"] {
+        let prefix = format!("\u{feff}{{\"键🦀\":0}}{end}  ");
+        let input = format!("{prefix}?");
+        let error = jsonrepair(&input).unwrap_err();
+        assert_eq!(error.kind, JsonRepairErrorKind::UnexpectedCharacter);
+        assert_eq!(
+            (error.position, error.line, error.column),
+            (prefix.chars().count(), 2, 3)
+        );
+        let mut output = Vec::new();
+        let streamed = jsonrepair_reader_to_writer(input.as_bytes(), &mut output).unwrap_err();
+        assert!(matches!(streamed,JsonRepairStreamError::Repair(e) if e==error));
+        assert!(output.is_empty());
+
+        let strict_prefix = format!("{{\"键🦀\":0,{end}  ");
+        let broken = format!("{strict_prefix}next:1}}");
+        let strict = jsonrepair_with_options(&broken, RepairOptions::strict()).unwrap_err();
+        assert_eq!(strict.kind, JsonRepairErrorKind::StrictModeViolation);
+        assert_eq!(
+            (strict.position, strict.line, strict.column),
+            (strict_prefix.chars().count(), 2, 3)
+        );
+    }
+}

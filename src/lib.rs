@@ -545,7 +545,7 @@ fn reject_if_changed(input: &str, repaired: &str) -> Result<(), JsonRepairError>
     }
 
     let position = first_difference(input, repaired);
-    let (line, column) = line_column(input, position);
+    let (line, column) = line_column(input.chars().take(position));
     Err(JsonRepairError::with_kind(
         "Strict mode rejected input that requires JSON repair",
         position,
@@ -564,21 +564,20 @@ fn first_difference(left: &str, right: &str) -> usize {
     left.chars().count().min(right.chars().count())
 }
 
-fn line_column(input: &str, position: usize) -> (usize, usize) {
-    let mut line = 1;
-    let mut column = 1;
-
-    for (index, ch) in input.chars().enumerate() {
-        if index == position {
-            break;
+/// Both strict and parser diagnostics count Unicode scalar values.
+fn line_column(prefix: impl Iterator<Item = char>) -> (usize, usize) {
+    let (mut line, mut column) = (1, 1);
+    let mut after_cr = false;
+    for ch in prefix {
+        match ch {
+            '\n' if after_cr => {}
+            '\r' | '\n' => {
+                line += 1;
+                column = 1;
+            }
+            _ => column += 1,
         }
-        if ch == '\n' {
-            line += 1;
-            column = 1;
-        } else {
-            column += 1;
-        }
+        after_cr = ch == '\r';
     }
-
     (line, column)
 }

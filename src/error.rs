@@ -30,13 +30,13 @@ pub enum JsonRepairErrorKind {
 pub struct JsonRepairError {
     /// Human-readable message.
     pub message: String,
-    /// Char offset in the original input where the error was detected.
+    /// Zero-based Unicode scalar offset in the original input (not bytes).
     pub position: usize,
     /// Error category for programmatic handling.
     pub kind: JsonRepairErrorKind,
-    /// 1-based line number (0 if unavailable).
+    /// 1-based line number (0 if unavailable). LF, CR and CRLF each end a line.
     pub line: usize,
-    /// 1-based column number (0 if unavailable).
+    /// 1-based column in Unicode scalar values (0 if unavailable).
     pub column: usize,
 }
 
