@@ -1767,6 +1767,18 @@ fn redundant_closing_bracket_more_cases() {
 }
 
 #[test]
+fn unquoted_clock_and_ratio_labels_are_single_values() {
+    ok("[12:30,18:00,16:9]", r#"["12:30","18:00","16:9"]"#);
+    ok(
+        "{time:09:35:21,count:2}",
+        r#"{"time":"09:35:21","count":2}"#,
+    );
+    ok("{1:2,3:4}", r#"{"1":2,"3":4}"#);
+    ok("[1 2,3]", "[1, 2,3]");
+    assert!(jsonrepair_with_options("[12:30]", RepairOptions::strict()).is_err());
+}
+
+#[test]
 fn invalid_number_delimiter_cases() {
     ok("[0.0.1,2]", "[\"0.0.1\",2]");
     ok("[2 0.0.1 2]", "[2, \"0.0.1 2\"]");
