@@ -51,3 +51,23 @@ fn quote_boundaries_that_still_end_the_string() {
     // A balanced embedded phrase in the middle is unchanged.
     ok(r#"{"a":"x "y" z"}"#, r#"{"a":"x \"y\" z"}"#);
 }
+
+#[test]
+fn numeric_phrases_at_value_end_are_not_new_fields() {
+    ok(
+        r#"{"note":"order "123"","count":2}"#,
+        r#"{"note":"order \"123\"","count":2}"#,
+    );
+    ok(r#"["版本"3.14"","ok"]"#, r#"["版本\"3.14\"","ok"]"#);
+    ok(r#"{"label":"値"1e+2""}"#, r#"{"label":"値\"1e+2\""}"#);
+    // An actual adjacent number, a key and a separated empty string stay distinct.
+    ok(r#"["a"2,"b"]"#, r#"["a",2,"b"]"#);
+    ok(r#"["a"2 ""]"#, r#"["a",2, ""]"#);
+    ok(r#"{"a"1}"#, r#"{"a":1}"#);
+    let clean = r#"{"note":"order \"123\"","count":2}"#;
+    assert_eq!(
+        jsonrepair_rs::jsonrepair_with_options(clean, jsonrepair_rs::RepairOptions::strict())
+            .unwrap(),
+        clean
+    );
+}

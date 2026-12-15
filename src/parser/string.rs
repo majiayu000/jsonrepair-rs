@@ -118,7 +118,11 @@ impl JsonRepairer {
                 // {"a":"b"2} -> 2 is the next value; {"a":"b"2c"} -> keep the quote.
                 let next_value_is_number = |ch: char| {
                     chars::is_digit(ch)
-                        && (self.pos > quote_pos + 1 || self.number_ends_at(self.pos))
+                        && (self.pos > quote_pos + 1
+                            || self.number_ends_at(
+                                self.pos,
+                                (!is_key && !embedded_quote_open).then_some(c),
+                            ))
                 };
                 if !closes_embedded_quote
                     && (stop_at_delimiter
@@ -671,7 +675,7 @@ impl JsonRepairer {
     /// and is followed by a value boundary: whitespace, a delimiter, a quote
     /// or the end. A sign outside the exponent is a delimiter, as in
     /// `parse_number`.
-    fn number_ends_at(&self, start: usize) -> bool {
+    fn number_ends_at(&self, start: usize, phrase_quote: Option<char>) -> bool {
         let skip_digits = |mut idx: usize| {
             while self.peek_at(idx).is_some_and(chars::is_digit) {
                 idx += 1;
@@ -688,6 +692,15 @@ impl JsonRepairer {
                 idx += 1;
             }
             idx = skip_digits(idx);
+        }
+        // In a value like "order "123"" the adjacent pair closes the
+        // inner phrase and the outer string, not a number and an empty field.
+        if phrase_quote.is_some()
+            && self.peek_at(idx) == phrase_quote
+            && self.peek_at(idx + 1) == phrase_quote
+            && self.value_ends_after(idx + 2)
+        {
+            return false;
         }
         self.peek_at(idx).map_or(true, |ch| {
             chars::is_whitespace(ch) || chars::is_delimiter(ch) || chars::is_quote(ch)
