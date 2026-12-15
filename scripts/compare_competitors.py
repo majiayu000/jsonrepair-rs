@@ -52,6 +52,9 @@ def main() -> int:
     cases = load_cases(CORPUS_PATH)
     adapters = build_adapters(args)
     selected = select_adapters(args.adapters, adapters)
+    if not selected:
+        print("compare_competitors.py: --adapters requires at least one name", file=sys.stderr)
+        return 2
 
     if args.build_local and "jsonrepair-rs" in selected:
         subprocess.run(
@@ -191,7 +194,8 @@ def select_adapters(raw: str, adapters: dict[str, Adapter]) -> list[str]:
     unknown = sorted(set(selected) - set(adapters))
     if unknown:
         raise ValueError(f"unknown adapter(s): {', '.join(unknown)}")
-    return selected
+    # Summary rows and case cells both use adapter names as unique keys.
+    return list(dict.fromkeys(selected))
 
 
 def command_exists(command: str) -> tuple[bool, str]:
