@@ -2916,3 +2916,31 @@ fn known_wrappers_incomplete_regex_final_close() {
         serde_json::from_str::<serde_json::Value>(&repaired).unwrap();
     }
 }
+
+#[test]
+fn embedded_phrase_survives_comments_and_wrapper_terminators() {
+    for (input, expected) in [
+        (r#"callback("he said "hi"");"#, r#""he said \"hi\"""#),
+        (r#""he said "hi"";"#, r#""he said \"hi\"""#),
+        (
+            r#"{"note":"say "hi"" /* note */,"v":1}"#,
+            r#"{"note":"say \"hi\"" ,"v":1}"#,
+        ),
+        (
+            "[\"note \"hi\"\" // end\r\n,2]",
+            "[\"note \\\"hi\\\"\" \r\n,2]",
+        ),
+        ("[\"note \"hi\"\" # end\n,2]", "[\"note \\\"hi\\\"\" \n,2]"),
+    ] {
+        ok(input, expected);
+        assert!(jsonrepair_with_options(input, RepairOptions::strict()).is_err());
+        assert_eq!(
+            jsonrepair_with_options(expected, RepairOptions::strict()).unwrap(),
+            expected
+        );
+    }
+    err(r#""he said "hi"")"#);
+    let policy = RepairOptions::new().with_preserve_comment_markers(true);
+    let literal = r##"["/* note */","// hi","# tag"]"##;
+    assert_eq!(jsonrepair_with_options(literal, policy).unwrap(), literal);
+}

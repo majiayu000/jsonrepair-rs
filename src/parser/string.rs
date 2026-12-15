@@ -662,13 +662,28 @@ impl JsonRepairer {
         })
     }
 
-    /// Whether only whitespace and then `,`, `}`, `]` or the end follow `start`.
-    fn value_ends_after(&self, start: usize) -> bool {
-        let next = self.chars[start.min(self.chars.len())..]
-            .iter()
-            .copied()
-            .find(|&ch| !chars::is_whitespace(ch));
-        next.map_or(true, |ch| matches!(ch, ',' | '}' | ']'))
+    /// Look through trivia after a possible embedded closing quote.
+    /// The enclosing parser still has to accept the actual terminator.
+    fn value_ends_after(&self, mut cursor: usize) -> bool {
+        loop {
+            match self.peek_at(cursor) {
+                None | Some(',' | '}' | ']' | ')' | ';') => return true,
+                Some(ch) if chars::is_whitespace(ch) => cursor += 1,
+                _ if self.options.preserve_comment_markers => return false,
+                Some('#') => cursor = self.line_comment_end(cursor + 1),
+                Some('/') if self.peek_at(cursor + 1) == Some('/') => {
+                    cursor = self.line_comment_end(cursor + 2);
+                }
+                Some('/') if self.peek_at(cursor + 1) == Some('*') => {
+                    cursor += 2;
+                    while self.peek_at(cursor).is_some() && !self.matches_at(cursor, "*/") {
+                        cursor += 1;
+                    }
+                    cursor += 2;
+                }
+                _ => return false,
+            }
+        }
     }
 
     /// Whether a number (digits, fraction, signed exponent) starts at `start`
