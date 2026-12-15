@@ -29,10 +29,13 @@ impl JsonRepairer {
 
     fn continues_unquoted_label(&self) -> bool {
         // The ASCII identifier scan stops inside labels such as NaN值,
-        // false-positive, None.txt and null@example.org. Require a letter
-        // after punctuation so adjacent numbers like true-1 still split.
+        // false-positive, None.txt and null@123.test. A domain may start
+        // with a digit; '-' and '.' can instead start adjacent numbers.
         match self.peek() {
-            Some(ch @ ('-' | '.' | '@')) => {
+            Some('@') => self
+                .peek_at(self.pos + 1)
+                .is_some_and(char::is_alphanumeric),
+            Some(ch @ ('-' | '.')) => {
                 self.peek_at(self.pos + 1).is_some_and(char::is_alphabetic)
                     && (ch != '-' || self.non_finite_end(self.pos + 1).is_none())
             }
