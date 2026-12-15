@@ -900,6 +900,31 @@ fn ndjson_two_objects() {
     ok("{\"a\":1}\n{\"b\":2}", "[\n{\"a\":1},\n{\"b\":2}\n]");
 }
 
+#[test]
+fn completed_roots_accept_bare_cr_without_losing_layout() {
+    for end in ["\r", "\n", "\r\n"] {
+        let input = format!("{{\"键\":1}} \t{end}  {{\"b\":2}}");
+        let expected = format!("[\n{{\"键\":1}}, \t{end}  {{\"b\":2}}\n]");
+        ok(&input, &expected);
+        ok(&expected, &expected);
+        let mut bytes = Vec::new();
+        jsonrepair_rs::jsonrepair_reader_to_writer(input.as_bytes(), &mut bytes).unwrap();
+        assert_eq!(bytes, expected.as_bytes());
+        let strict = jsonrepair_with_options(&input, RepairOptions::strict()).unwrap_err();
+        assert_eq!(
+            strict.kind,
+            jsonrepair_rs::JsonRepairErrorKind::StrictModeViolation
+        );
+    }
+    ok("{}// tail\r[]\rtrue", "[\n{},\r[],\rtrue\n]");
+    ok("callback(1,2\r{}", "[\n[1,2],\r{}\n]");
+    ok("{}\r \t", "{}\r \t");
+    ok("[1,\r2]", "[1,\r2]");
+    ok(r#""a\rb""#, r#""a\rb""#);
+    err("{} \t{}");
+    err("{}\r?");
+}
+
 // ── 21. Error cases ──────────────────────────────────────────
 
 #[test]
