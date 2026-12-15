@@ -391,3 +391,31 @@ fn line_continuation_preserves_adjacent_content() {
         }
     }
 }
+
+#[test]
+fn url_marks_and_symbols_survive_repair_without_normalization() {
+    for url in [
+        "https://example.test/cafe\u{0301}?q=tea+cake",
+        "https://example.test/☕/menu?note=⭐&ok=1",
+        "https://example.test/🧑‍💻?topic=notes+links",
+    ] {
+        for preserve in [false, true] {
+            for decode in [false, true] {
+                let input = format!("{{url:{url},ok:true}}");
+                assert_eq!(
+                    check_result(&input, options(preserve, decode), &[1, 3]),
+                    Some(json!({"url":url,"ok":true}))
+                );
+            }
+        }
+    }
+    // Keep punctuation, whitespace and curly quotes as token boundaries.
+    assert_eq!(
+        check_result(
+            "[https://example.test/cafe\u{0301}\u{00a0},“next”]",
+            options(false, false),
+            &[1]
+        ),
+        Some(json!(["https://example.test/cafe\u{0301}", "next"]))
+    );
+}

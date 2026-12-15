@@ -1838,6 +1838,29 @@ fn undefined_key_should_be_quoted() {
 // ── 32. Unquoted URL (remaining official) ────────────────────────
 
 #[test]
+fn unquoted_international_urls_hold_their_entire_value() {
+    let input = "{url:https://例子.test/東京?q=桜+花,ok:true}";
+    let expected = r#"{"url":"https://例子.test/東京?q=桜+花","ok":true}"#;
+    for preserve in [false, true] {
+        for decode in [false, true] {
+            let opts = RepairOptions::default()
+                .with_preserve_comment_markers(preserve)
+                .with_decode_unquoted_escapes(decode);
+            assert_eq!(jsonrepair_with_options(input, opts).unwrap(), expected);
+        }
+    }
+    ok(
+        "[https://example.test/café,3]",
+        r#"["https://example.test/café",3]"#,
+    );
+    assert!(jsonrepair_with_options(input, RepairOptions::strict()).is_err());
+    assert_eq!(
+        jsonrepair_with_options(expected, RepairOptions::strict()).unwrap(),
+        expected
+    );
+}
+
+#[test]
 fn unquoted_url_complete() {
     ok(
         "{url:https://www.bible.com/,\"id\":2}",

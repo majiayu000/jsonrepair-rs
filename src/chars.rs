@@ -73,9 +73,13 @@ pub fn is_start_of_value(c: char) -> bool {
     is_quote(c) || matches!(c, '[' | '{' | '-' | '+' | '.' | '_') || c.is_alphanumeric()
 }
 
-/// Characters that can occur in a URL.
+/// Keep non-ASCII path and query text together, including combining marks.
+/// This is tokenization, not URL validation; never normalize the input.
 #[inline]
 pub fn is_url_char(c: char) -> bool {
+    if !c.is_ascii() {
+        return !c.is_control() && !c.is_whitespace() && !is_special_whitespace(c) && !is_quote(c);
+    }
     c.is_ascii_alphanumeric()
         || matches!(
             c,
