@@ -339,6 +339,20 @@ fn case_insensitive_keywords() {
 }
 
 #[test]
+fn keyword_labels_keep_domains_starting_with_digits() {
+    ok(
+        "[null@123.test,true@42.test]",
+        r#"["null@123.test","true@42.test"]"#,
+    );
+    ok(
+        "{to:None@3d.test,ok:True}",
+        r#"{"to":"None@3d.test","ok":true}"#,
+    );
+    ok("[true-1,false.5]", "[true,-1,false,0.5]");
+    ok("[NaN.csv,True,null]", r#"["NaN.csv",true,null]"#);
+}
+
+#[test]
 fn keyword_prefixes_in_unquoted_unicode_labels_stay_one_value() {
     for label in [
         "NaN值",
