@@ -224,6 +224,9 @@ impl JsonRepairer {
     fn at_end_of_number(&self) -> bool {
         match self.peek() {
             None => true,
+            // A colon between digits continues a label (12:30, 16:9).
+            // Object keys use the separate key parser and still end at ':'.
+            Some(':') if self.peek_at(self.pos + 1).is_some_and(chars::is_digit) => false,
             Some(c) => chars::is_delimiter(c) || chars::is_whitespace(c),
         }
     }
