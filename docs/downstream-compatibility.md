@@ -2,8 +2,8 @@
 
 ## Scope and provenance
 
-OpenBitFun dependency evidence was refreshed from public source on 2026-10-15;
-the wecom-cli and OpenFlow snapshots below were checked on 2026-10-05.
+The OpenBitFun dependency snapshot below was checked on 2026-12-18; the
+wecom-cli and OpenFlow snapshots were checked on 2026-10-05.
 The regression cases in
 `tests/downstream_contract_tests.rs` are newly written synthetic examples based
 on the shapes handled at these call sites, not captured user payloads or copied
@@ -27,14 +27,15 @@ implied.
   Tests here cover incomplete paths, arrays, Unicode text and a trailing comma
   in a tool-result envelope. Application-level shape checks and repair admission
   remain OpenFlow's responsibility; this library also accepts scalar strings.
-- **OpenBitFun** now declares the crates.io `jsonrepair-rs` version requirement
-  `0.2.6`, with default features disabled, in its
-  [workspace manifest at `3145662`](https://github.com/GCWing/OpenBitFun/blob/3145662201e1ec64adcf01ac2f5badb2d8a4c6a3/Cargo.toml#L99).
-  Its [agent-stream manifest](https://github.com/GCWing/OpenBitFun/blob/3145662201e1ec64adcf01ac2f5badb2d8a4c6a3/src/crates/execution/agent-stream/Cargo.toml#L18)
-  uses the workspace dependency. These pinned public-main manifests were checked
-  on 2026-10-15; the requirement is not an exact version pin or production
-  deployment receipt. The earlier
-  [fork at `18aa544`](https://github.com/GCWing/OpenBitFun/blob/18aa5441d89f5e24cfb4d8ff54d4b53d92c68896/src/crates/execution/tool-call-jsonrepair/README.md)
+- **OpenBitFun** at [`0a6a140`](https://github.com/openBitFun/OpenBitFun/tree/0a6a14063840ca77971910708bcfa11cb3820044)
+  declares the crates.io `jsonrepair-rs` requirement `0.2.7` with default
+  features disabled in its [workspace manifest](https://github.com/openBitFun/OpenBitFun/blob/0a6a14063840ca77971910708bcfa11cb3820044/Cargo.toml).
+  Its [agent-stream manifest](https://github.com/openBitFun/OpenBitFun/blob/0a6a14063840ca77971910708bcfa11cb3820044/src/crates/execution/agent-stream/Cargo.toml)
+  uses that workspace dependency, and [Cargo.lock](https://github.com/openBitFun/OpenBitFun/blob/0a6a14063840ca77971910708bcfa11cb3820044/Cargo.lock)
+  resolves registry version `0.2.7`. The earlier
+  [October manifest at `3145662`](https://github.com/GCWing/OpenBitFun/blob/3145662201e1ec64adcf01ac2f5badb2d8a4c6a3/Cargo.toml#L99)
+  required `0.2.6`. Neither snapshot shows 0.2.8 usage or what is deployed.
+  The [fork at `18aa544`](https://github.com/GCWing/OpenBitFun/blob/18aa5441d89f5e24cfb4d8ff54d4b53d92c68896/src/crates/execution/tool-call-jsonrepair/README.md)
   is historical context for the comparison below, not the current dependency.
   The downstream maintainer [reported](https://github.com/GCWing/OpenBitFun/issues/3229#issuecomment-6061424116)
   that all 66 isolated agent-stream integration tests passed after substituting
