@@ -34,12 +34,13 @@ fn main() {
     match run() {
         Ok(()) => {}
         Err(CliError::Usage(message)) => {
-            eprintln!("jsonrepair: {message}");
-            eprintln!("Try 'jsonrepair --help' for usage.");
+            let mut stderr = io::stderr().lock();
+            let _ = writeln!(stderr, "jsonrepair: {message}");
+            let _ = writeln!(stderr, "Try 'jsonrepair --help' for usage.");
             process::exit(2);
         }
         Err(err) => {
-            eprintln!("jsonrepair: {err}");
+            let _ = writeln!(io::stderr().lock(), "jsonrepair: {err}");
             process::exit(1);
         }
     }
