@@ -339,6 +339,20 @@ fn case_insensitive_keywords() {
 }
 
 #[test]
+fn keyword_labels_keep_domains_starting_with_digits() {
+    ok(
+        "[null@123.test,true@42.test]",
+        r#"["null@123.test","true@42.test"]"#,
+    );
+    ok(
+        "{to:None@3d.test,ok:True}",
+        r#"{"to":"None@3d.test","ok":true}"#,
+    );
+    ok("[true-1,false.5]", "[true,-1,false,0.5]");
+    ok("[NaN.csv,True,null]", r#"["NaN.csv",true,null]"#);
+}
+
+#[test]
 fn keyword_prefixes_in_unquoted_unicode_labels_stay_one_value() {
     for label in [
         "NaN值",
@@ -1753,6 +1767,18 @@ fn redundant_closing_bracket_more_cases() {
 }
 
 #[test]
+fn unquoted_clock_and_ratio_labels_are_single_values() {
+    ok("[12:30,18:00,16:9]", r#"["12:30","18:00","16:9"]"#);
+    ok(
+        "{time:09:35:21,count:2}",
+        r#"{"time":"09:35:21","count":2}"#,
+    );
+    ok("{1:2,3:4}", r#"{"1":2,"3":4}"#);
+    ok("[1 2,3]", "[1, 2,3]");
+    assert!(jsonrepair_with_options("[12:30]", RepairOptions::strict()).is_err());
+}
+
+#[test]
 fn invalid_number_delimiter_cases() {
     ok("[0.0.1,2]", "[\"0.0.1\",2]");
     ok("[2 0.0.1 2]", "[2, \"0.0.1 2\"]");
@@ -1836,6 +1862,29 @@ fn undefined_key_should_be_quoted() {
 }
 
 // ── 32. Unquoted URL (remaining official) ────────────────────────
+
+#[test]
+fn unquoted_international_urls_hold_their_entire_value() {
+    let input = "{url:https://例子.test/東京?q=桜+花,ok:true}";
+    let expected = r#"{"url":"https://例子.test/東京?q=桜+花","ok":true}"#;
+    for preserve in [false, true] {
+        for decode in [false, true] {
+            let opts = RepairOptions::default()
+                .with_preserve_comment_markers(preserve)
+                .with_decode_unquoted_escapes(decode);
+            assert_eq!(jsonrepair_with_options(input, opts).unwrap(), expected);
+        }
+    }
+    ok(
+        "[https://example.test/café,3]",
+        r#"["https://example.test/café",3]"#,
+    );
+    assert!(jsonrepair_with_options(input, RepairOptions::strict()).is_err());
+    assert_eq!(
+        jsonrepair_with_options(expected, RepairOptions::strict()).unwrap(),
+        expected
+    );
+}
 
 #[test]
 fn unquoted_url_complete() {
@@ -2915,4 +2964,32 @@ fn known_wrappers_incomplete_regex_final_close() {
         assert_eq!(repaired, expected, "input {input:?}");
         serde_json::from_str::<serde_json::Value>(&repaired).unwrap();
     }
+}
+
+#[test]
+fn embedded_phrase_survives_comments_and_wrapper_terminators() {
+    for (input, expected) in [
+        (r#"callback("he said "hi"");"#, r#""he said \"hi\"""#),
+        (r#""he said "hi"";"#, r#""he said \"hi\"""#),
+        (
+            r#"{"note":"say "hi"" /* note */,"v":1}"#,
+            r#"{"note":"say \"hi\"" ,"v":1}"#,
+        ),
+        (
+            "[\"note \"hi\"\" // end\r\n,2]",
+            "[\"note \\\"hi\\\"\" \r\n,2]",
+        ),
+        ("[\"note \"hi\"\" # end\n,2]", "[\"note \\\"hi\\\"\" \n,2]"),
+    ] {
+        ok(input, expected);
+        assert!(jsonrepair_with_options(input, RepairOptions::strict()).is_err());
+        assert_eq!(
+            jsonrepair_with_options(expected, RepairOptions::strict()).unwrap(),
+            expected
+        );
+    }
+    err(r#""he said "hi"")"#);
+    let policy = RepairOptions::new().with_preserve_comment_markers(true);
+    let literal = r##"["/* note */","// hi","# tag"]"##;
+    assert_eq!(jsonrepair_with_options(literal, policy).unwrap(), literal);
 }
