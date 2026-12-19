@@ -67,6 +67,19 @@ fn reports_buffered_stdout_errors() -> std::io::Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn reports_help_and_version_stdout_errors() -> std::io::Result<()> {
+    for flag in ["--help", "--version"] {
+        let sink = fs::OpenOptions::new().write(true).open("/dev/full")?;
+        let out = Command::new(bin()).arg(flag).stdout(sink).output()?;
+        assert_eq!(out.status.code(), Some(1), "{flag}: {out:?}");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(err.contains("failed to write to stdout"), "{flag}: {err}");
+    }
+    Ok(())
+}
+
 #[test]
 fn repairs_url_with_following_prose() {
     for (input, expected) in [
