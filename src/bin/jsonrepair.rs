@@ -48,14 +48,19 @@ fn main() {
 fn run() -> Result<(), CliError> {
     let args = Args::parse(env::args_os().skip(1))?;
 
-    if args.help {
-        print!("{HELP}");
-        return Ok(());
-    }
-
-    if args.version {
-        println!("jsonrepair {}", env!("CARGO_PKG_VERSION"));
-        return Ok(());
+    if args.help || args.version {
+        let mut out = io::stdout().lock();
+        let result = if args.help {
+            out.write_all(HELP.as_bytes())
+        } else {
+            writeln!(out, "jsonrepair {}", env!("CARGO_PKG_VERSION"))
+        };
+        return result
+            .and_then(|()| out.flush())
+            .map_err(|source| CliError::Io {
+                action: "failed to write to stdout".into(),
+                source,
+            });
     }
 
     if let Some(path) = args.input.as_deref().filter(|path| *path != Path::new("-")) {
