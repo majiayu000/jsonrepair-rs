@@ -94,6 +94,29 @@ leave partially written output. These helpers do not provide transactional file
 replacement. Use a temporary destination and replace the target after successful
 completion if partial writes would be harmful.
 
+## Tool-call previews and completed arguments
+
+Use an incremental decoder for a live preview, and keep partial values out of
+tool execution. Wait for the protocol's completion signal (which may arrive
+before the connection reaches EOF). Collect the message with a byte budget and
+read deadline. Strictly parse the completed text first; if that fails and your
+application permits repair, run one bounded repair on the completed text.
+Strictly parse the repaired result and validate the application's schema and
+content invariants before using it.
+
+Avoid rerunning repair on the entire accumulated prefix for each chunk. With
+fixed-size chunks, the total bytes handed to the parser grow roughly
+quadratically in message size. In
+[Reliakit's pinned harness](https://github.com/satyakwok/reliakit/blob/3d8a7710eb0a2cdc29c508a9a4b571e7a72f0af0/bench/partial-json-compare/src/main.rs),
+the repair path calls jsonrepair-rs 0.2.7 followed by `serde_json` for each
+prefix of a valid synthetic tool call. The
+[author's results](https://github.com/satyakwok/reliakit/blob/3d8a7710eb0a2cdc29c508a9a4b571e7a72f0af0/crates/reliakit-json/README.md#how-it-compares)
+report a 51.80-second median for the full 100 KiB simulated stream at nominal
+one-byte chunks (three runs), not for a single repair. The harness checks final
+values, not intermediate equivalence; its event-only baseline builds no value.
+This is not a benchmark of 0.2.8, malformed-input recovery, or repair after
+completion. We did not rerun it.
+
 ## Non-Goals For The MVP
 
 - Async IO support.
