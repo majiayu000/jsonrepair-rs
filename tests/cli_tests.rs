@@ -80,6 +80,22 @@ fn reports_help_and_version_stdout_errors() -> std::io::Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn diagnostic_write_failures_preserve_exit_codes() -> std::io::Result<()> {
+    let missing = temp_path("missing").join("input.json");
+    for (arg, code) in [
+        (std::ffi::OsStr::new("--invalid"), 2),
+        (missing.as_os_str(), 1),
+    ] {
+        let sink = fs::OpenOptions::new().write(true).open("/dev/full")?;
+        let output = Command::new(bin()).arg(arg).stderr(sink).output()?;
+        assert_eq!(output.status.code(), Some(code), "{arg:?}: {output:?}");
+        assert!(output.stdout.is_empty(), "{arg:?}: {output:?}");
+    }
+    Ok(())
+}
+
 #[test]
 fn repairs_url_with_following_prose() {
     for (input, expected) in [
