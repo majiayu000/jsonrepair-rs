@@ -378,15 +378,15 @@ impl JsonRepairer {
         }
     }
 
-    /// True when output ends with comma or newline followed by optional spaces/tabs/cr.
+    /// A comma, LF or bare CR can separate complete values before spaces/tabs.
     /// Works on bytes to avoid UTF-8 decoding overhead.
     pub(super) fn output_ends_with_comma_or_newline(&self) -> bool {
         let bytes = self.output.as_bytes();
         let mut i = bytes.len();
         while i > 0 {
             match bytes[i - 1] {
-                b' ' | b'\t' | b'\r' => i -= 1,
-                b',' | b'\n' => return true,
+                b' ' | b'\t' => i -= 1,
+                b',' | b'\n' | b'\r' => return true,
                 _ => return false,
             }
         }
