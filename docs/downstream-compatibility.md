@@ -42,6 +42,13 @@ implied.
   upstream `aab8317de132915d94da9ec980cec4b362758884`, including synthetic
   Markdown, escapes and Windows-path cases. We did not run that downstream
   suite; the report and manifest migration do not establish production acceptance.
+- **Theuth v2.50.3** (checked on 2026-12-19) resolves the crates.io
+  `jsonrepair-rs` version `0.2.8` in its [release-source lockfile](https://github.com/BaseDatum/Theuth/blob/d53fbd44f95f7045de3fb5649581e48f7c0167e1/Cargo.lock#L15421-L15425).
+  Its [Rust surface parser](https://github.com/BaseDatum/Theuth/blob/d53fbd44f95f7045de3fb5649581e48f7c0167e1/crates/surface/src/lib.rs)
+  attempts strict parsing first for completed structured UI payloads and uses
+  `jsonrepair_rs` on failure. A separate partial-preview helper also calls
+  `jsonrepair_rs`. This is evidence from tagged source only: we did not run
+  the application or verify distributed binaries or deployments.
 
 ## Comments: syntax repair can lose intended content
 
