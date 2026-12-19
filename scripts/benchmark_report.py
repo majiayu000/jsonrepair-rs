@@ -110,7 +110,12 @@ def parse_args() -> argparse.Namespace:
         dest="build_local",
         help="do not build target/release/jsonrepair before running the local adapter",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.iterations < 1:
+        parser.error("--iterations must be at least 1")
+    if args.warmups < 0:
+        parser.error("--warmups must be non-negative")
+    return args
 
 
 def build_cases() -> list[Case]:
