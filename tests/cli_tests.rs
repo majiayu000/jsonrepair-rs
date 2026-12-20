@@ -97,6 +97,23 @@ fn diagnostic_write_failures_preserve_exit_codes() -> std::io::Result<()> {
 }
 
 #[test]
+fn accepts_option_like_filename_after_separator() -> std::io::Result<()> {
+    let dir = temp_path("positional-marker");
+    fs::create_dir(&dir)?;
+    fs::write(dir.join("--help"), "{x:1}")?;
+    let result = Command::new(bin())
+        .current_dir(&dir)
+        .args(["--output", "out.json", "--", "--help"])
+        .output()?;
+    let repaired = fs::read_to_string(dir.join("out.json"));
+    fs::remove_dir_all(dir)?;
+    assert!(result.status.success(), "{result:?}");
+    assert!(result.stdout.is_empty(), "{result:?}");
+    assert_eq!(repaired?, r#"{"x":1}"#);
+    Ok(())
+}
+
+#[test]
 fn repairs_url_with_following_prose() {
     for (input, expected) in [
         (
