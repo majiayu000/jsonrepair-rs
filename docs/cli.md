@@ -6,7 +6,7 @@ and writes valid JSON to stdout or an output file.
 ## Usage
 
 ```bash
-jsonrepair [OPTIONS] [INPUT_FILE]
+jsonrepair [OPTIONS] [--] [INPUT_FILE]
 ```
 
 When `INPUT_FILE` is omitted, the CLI reads from stdin. Passing `-` as the input
@@ -63,7 +63,7 @@ In a script, handle usage errors separately from repair or IO errors while
 preserving the original exit code:
 
 ```bash
-if jsonrepair "$input" --output "$output"; then
+if jsonrepair --output "$output" -- "$input"; then
   : # repaired successfully
 else
   code=$?
