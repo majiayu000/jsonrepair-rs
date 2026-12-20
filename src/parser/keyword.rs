@@ -39,6 +39,7 @@ impl JsonRepairer {
                 self.peek_at(self.pos + 1).is_some_and(char::is_alphabetic)
                     && (ch != '-' || self.non_finite_end(self.pos + 1).is_none())
             }
+            Some('#') if self.options.preserve_comment_markers => true,
             Some(ch) => ch.is_alphanumeric(),
             None => false,
         }
