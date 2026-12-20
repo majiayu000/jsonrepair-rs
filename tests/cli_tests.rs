@@ -138,6 +138,23 @@ fn accepts_option_like_filename_after_separator() -> std::io::Result<()> {
 }
 
 #[test]
+fn empty_fraction_number_before_hash_comment_stays_numeric() -> std::io::Result<()> {
+    let mut child = Command::new(bin())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"{rate:1.e3 # unit\n}")?;
+    let output = child.wait_with_output()?;
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"{\"rate\":1.0e3 \n}");
+    Ok(())
+}
+
+#[test]
 fn repairs_url_with_following_prose() {
     for (input, expected) in [
         (
