@@ -390,17 +390,20 @@ cargo build
 cargo test --all-targets
 ```
 
-CI-equivalent local checks:
+To reproduce the stable Linux `check` job:
 
 ```bash
 RUSTFLAGS="-Dwarnings" cargo check --all-targets
 cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-targets
+cargo test --all-targets --all-features
 cargo doc --no-deps
+cargo package --allow-dirty
 ```
 
-The GitHub Actions workflow runs check, formatting, tests, and docs on `main`
-pushes and pull requests.
+The [GitHub Actions workflow](.github/workflows/ci.yml) also runs separate
+Rust 1.70 and Windows jobs.
 
 ## Pre-commit Hooks
 
