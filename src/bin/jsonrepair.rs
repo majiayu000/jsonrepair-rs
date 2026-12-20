@@ -14,7 +14,7 @@ const HELP: &str = "\
 Repair malformed JSON-like text into valid JSON.
 
 Usage:
-  jsonrepair [OPTIONS] [INPUT_FILE]
+  jsonrepair [OPTIONS] [--] [INPUT_FILE]
 
 Arguments:
   INPUT_FILE          Read input from this file. Reads stdin when omitted or '-'.
@@ -110,8 +110,21 @@ impl Args {
     fn parse(raw_args: impl IntoIterator<Item = OsString>) -> Result<Self, CliError> {
         let mut args = Self::default();
         let mut raw_args = raw_args.into_iter();
+        let mut positional_only = false;
 
         while let Some(arg) = raw_args.next() {
+            if !positional_only && arg == OsStr::new("--") {
+                positional_only = true;
+                continue;
+            }
+            if positional_only {
+                if args.input.replace(PathBuf::from(arg)).is_some() {
+                    return Err(CliError::Usage(
+                        "expected at most one input file".to_string(),
+                    ));
+                }
+                continue;
+            }
             if arg == OsStr::new("-h") || arg == OsStr::new("--help") {
                 args.help = true;
             } else if arg == OsStr::new("-V") || arg == OsStr::new("--version") {
