@@ -212,6 +212,7 @@ impl JsonRepairer {
         match self.peek_at(next) {
             None | Some(',' | ']' | '}' | ';' | '\n') => true,
             Some(')') => is_wrapper_argument,
+            Some('#') if next > self.pos => !self.options.preserve_comment_markers,
             Some('/') => {
                 !self.options.preserve_comment_markers
                     && matches!(self.peek_at(next + 1), Some('/' | '*'))
