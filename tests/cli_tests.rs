@@ -143,7 +143,11 @@ fn empty_fraction_number_before_hash_comment_stays_numeric() -> std::io::Result<
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
-    child.stdin.take().unwrap().write_all(b"{rate:1.e3 # unit\n}")?;
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"{rate:1.e3 # unit\n}")?;
     let output = child.wait_with_output()?;
     assert!(output.status.success(), "{output:?}");
     assert_eq!(output.stdout, b"{\"rate\":1.0e3 \n}");
