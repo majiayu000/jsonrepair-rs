@@ -181,8 +181,7 @@ fn parse_output_equals(arg: &OsStr) -> Option<OsString> {
 }
 
 fn looks_like_unknown_option(arg: &OsStr) -> bool {
-    arg.to_str()
-        .is_some_and(|arg| arg.starts_with('-') && arg != "-")
+    arg != OsStr::new("-") && arg.to_string_lossy().starts_with('-')
 }
 
 fn display_arg(arg: &OsStr) -> String {
