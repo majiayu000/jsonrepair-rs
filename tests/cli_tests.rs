@@ -96,6 +96,30 @@ fn diagnostic_write_failures_preserve_exit_codes() -> std::io::Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
+#[test]
+fn non_unicode_option_like_filename_requires_separator() -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let dir = temp_path("non-unicode-marker");
+    let name = std::ffi::OsStr::from_bytes(b"-\xff");
+    fs::create_dir(&dir)?;
+    fs::write(dir.join(name), "{x:1}")?;
+    let rejected = Command::new(bin()).current_dir(&dir).arg(name).output()?;
+    let accepted = Command::new(bin())
+        .current_dir(&dir)
+        .arg("--")
+        .arg(name)
+        .output()?;
+    fs::remove_dir_all(dir)?;
+    assert_eq!(rejected.status.code(), Some(2), "{rejected:?}");
+    assert!(rejected.stdout.is_empty(), "{rejected:?}");
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("unknown option"));
+    assert!(accepted.status.success(), "{accepted:?}");
+    assert_eq!(accepted.stdout, br#"{"x":1}"#);
+    Ok(())
+}
+
 #[test]
 fn accepts_option_like_filename_after_separator() -> std::io::Result<()> {
     let dir = temp_path("positional-marker");
