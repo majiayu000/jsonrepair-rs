@@ -418,3 +418,17 @@ fn serde_helpers_forward_comment_policy() {
         expected
     );
 }
+
+#[test]
+fn preserved_hash_markers_stay_with_keyword_prefixed_labels() {
+    assert_content("[true#tag,false]", r##"["true#tag",false]"##);
+    assert_content(
+        "{tag:true#blue,next:1}",
+        r##"{"tag":"true#blue","next":1}"##,
+    );
+    let default = jsonrepair("[true#tag\n,false]").unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&default).unwrap(),
+        serde_json::json!([true, false])
+    );
+}
