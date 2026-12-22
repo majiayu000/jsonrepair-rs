@@ -2,3 +2,4 @@
 /.omx/
 /missing_codex_threads*.csv
 .omx/
+__pycache__/
