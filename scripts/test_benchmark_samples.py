@@ -1,0 +1,48 @@
+"""Check measured sample counts without running a build or any adapter."""
+
+import io
+import unittest
+from contextlib import redirect_stderr
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import benchmark_report as report
+
+
+class BenchmarkSampleTests(unittest.TestCase):
+    def test_invalid_counts_fail_before_work(self):
+        for flag, value in (("--warmups", "-1"), ("--iterations", "0"), ("--iterations", "-1")):
+            err = io.StringIO()
+            with self.subTest(flag=flag, value=value), \
+                    patch.object(report.sys, "argv", ["benchmark_report.py", flag, value]), \
+                    patch.object(report, "build_cases") as cases, \
+                    patch.object(report.subprocess, "run") as run, \
+                    redirect_stderr(err):
+                with self.assertRaises(SystemExit) as error:
+                    report.main()
+                self.assertEqual(error.exception.code, 2)
+                self.assertIn(flag + " must be", err.getvalue())
+                cases.assert_not_called()
+                run.assert_not_called()
+
+    def test_valid_counts_match_recorded_samples(self):
+        for warmups, iterations in ((0, 1), (1, 3), (3, 30)):
+            argv = ["benchmark_report.py", "--warmups", str(warmups), "--iterations", str(iterations)]
+            reply = SimpleNamespace(returncode=0, stdout="{}", stderr="")
+            with self.subTest(warmups=warmups, iterations=iterations), \
+                    patch.object(report.sys, "argv", argv), \
+                    patch.object(report.subprocess, "run", return_value=reply) as run, \
+                    patch.object(report.statistics, "median", return_value=1.0) as median:
+                args = report.parse_args()
+                row = report.run_case(
+                    report.Adapter("fixture", ["fixture"], True, ""),
+                    report.Case("fixture", "{}"), args.warmups, args.iterations, args.timeout,
+                )
+                self.assertEqual(row.status, "ok")
+                self.assertEqual(run.call_count, warmups + iterations)
+                self.assertEqual(len(median.call_args[0][0]), iterations)
+                self.assertEqual(row.iterations, iterations)
+
+
+if __name__ == "__main__":
+    unittest.main()
