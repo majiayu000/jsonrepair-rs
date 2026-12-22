@@ -72,7 +72,9 @@ def main():
             invocation = [str(binary), mode, str(input_path)]
             # One untimed warmup validates full content before measuring to a sink.
             repaired = subprocess.check_output(invocation)
-            assert json.loads(repaired) == expected, (name, mode)
+            # Validation is part of the experiment, even under python -O.
+            if json.loads(repaired) != expected:
+                raise AssertionError((name, mode))
             for repetition in range(1, 4):
                 with open("/dev/null", "wb") as sink:
                     started = time.perf_counter_ns()

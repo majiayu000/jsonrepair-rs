@@ -63,7 +63,11 @@ In a script, handle usage errors separately from repair or IO errors while
 preserving the original exit code:
 
 ```bash
-if jsonrepair --output "$output" -- "$input"; then
+# Keep leading-dash relative paths from being parsed as options.
+case "$input" in
+  -?*) input="./$input" ;;
+esac
+if jsonrepair --output "$output" "$input"; then
   : # repaired successfully
 else
   code=$?
