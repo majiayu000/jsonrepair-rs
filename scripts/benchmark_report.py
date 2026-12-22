@@ -54,8 +54,13 @@ class Measurement:
 def main() -> int:
     args = parse_args()
     cases = build_cases()
-    if args.build_local and "jsonrepair-rs" in args.adapters.split(","):
-        subprocess.run(["cargo", "build", "--release", "--quiet", "--bin", "jsonrepair"], cwd=ROOT, check=True)
+    rust_build = "not selected."
+    if "jsonrepair-rs" in adapter_names(args.adapters):
+        if args.build_local:
+            subprocess.run(["cargo", "build", "--release", "--quiet", "--bin", "jsonrepair"], cwd=ROOT, check=True)
+            rust_build = "`cargo build --release` completed for this run."
+        else:
+            rust_build = "`--no-build-local`; binary provenance not verified."
     adapters = select_adapters(args.adapters)
 
     measurements: list[Measurement] = []
@@ -82,7 +87,7 @@ def main() -> int:
         for case in cases:
             measurements.append(run_case(adapter, case, args.warmups, args.iterations, args.timeout))
 
-    report = render_report(measurements, args.iterations)
+    report = render_report(measurements, args.iterations, rust_build)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(report, encoding="utf-8")
@@ -142,8 +147,12 @@ def build_cases() -> list[Case]:
     ]
 
 
+def adapter_names(raw: str) -> list[str]:
+    return [name.strip() for name in raw.split(",") if name.strip()]
+
+
 def select_adapters(raw: str) -> list[Adapter]:
-    selected = [name.strip() for name in raw.split(",") if name.strip()]
+    selected = adapter_names(raw)
     known = {
         "jsonrepair-rs": lambda: Adapter(
             name="jsonrepair-rs",
@@ -240,7 +249,7 @@ def empty_measurement(
     )
 
 
-def render_report(measurements: list[Measurement], iterations: int) -> str:
+def render_report(measurements: list[Measurement], iterations: int, rust_build: str) -> str:
     lines = [
         "# Benchmark Metrics Report",
         "",
@@ -255,7 +264,7 @@ def render_report(measurements: list[Measurement], iterations: int) -> str:
         "",
         f"Platform: `{platform.platform()}`; CPU: `{platform.processor() or platform.machine()}`; Python: `{platform.python_version()}`; json-repair: `{python_repair_version()}`",
         f"Rust: `{rust_version()}`",
-        "Rust adapter: optimized `cargo build --release` binary from this checkout.",
+        f"Rust adapter: {rust_build}",
         "",
         f"Measured iterations per adapter/case: `{iterations}`",
         "",
