@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.2.9 - 2026-12-23
+
+Release notes are in [`docs/releases/v0.2.9.md`](docs/releases/v0.2.9.md).
+
+### Fixed
+
+- Preserve embedded quotes around phrases ending in a number ([#114]) and before
+  wrapper closers and comments ([#118]).
+- Keep unquoted clock and ratio labels such as `12:30` and `16:9` as one string
+  ([#123]), Unicode text inside unquoted URLs ([#120]), and keyword labels
+  followed by a digit-leading domain such as `null@123.test` ([#121]).
+- Keep repaired numbers such as `1.e3` numeric when a `#` comment follows
+  ([#135]). When comment markers are preserved, keep keyword-prefixed hash
+  labels whole ([#136]).
+- Accept complete root values separated only by bare CR ([#122]), and count bare
+  CR and CRLF as one line ending each in error locations ([#116]).
+- CLI: report stdout failures for `--help` and `--version` ([#130]), keep the
+  documented exit codes when stderr cannot be written ([#131]), accept
+  dash-prefixed input files after `--` ([#132]), and reject dash-prefixed
+  non-UTF-8 arguments as unknown options ([#133]).
+
+### Compatibility
+
+- No public API, dependency requirement, or feature flag changes. The core
+  library and CLI retain Rust 1.70 support.
+
+[#114]: https://github.com/majiayu000/jsonrepair-rs/pull/114
+[#116]: https://github.com/majiayu000/jsonrepair-rs/pull/116
+[#118]: https://github.com/majiayu000/jsonrepair-rs/pull/118
+[#120]: https://github.com/majiayu000/jsonrepair-rs/pull/120
+[#121]: https://github.com/majiayu000/jsonrepair-rs/pull/121
+[#122]: https://github.com/majiayu000/jsonrepair-rs/pull/122
+[#123]: https://github.com/majiayu000/jsonrepair-rs/pull/123
+[#130]: https://github.com/majiayu000/jsonrepair-rs/pull/130
+[#131]: https://github.com/majiayu000/jsonrepair-rs/pull/131
+[#132]: https://github.com/majiayu000/jsonrepair-rs/pull/132
+[#133]: https://github.com/majiayu000/jsonrepair-rs/pull/133
+[#135]: https://github.com/majiayu000/jsonrepair-rs/pull/135
+[#136]: https://github.com/majiayu000/jsonrepair-rs/pull/136
+
 ## 0.2.8 - 2026-12-14
 
 Release notes are in [`docs/releases/v0.2.8.md`](docs/releases/v0.2.8.md).
