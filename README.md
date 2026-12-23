@@ -9,9 +9,9 @@
 
 Repair malformed JSON-like text and return valid JSON text.
 
-**0.2.8** is available on crates.io. It preserves embedded quotes at the end
-of malformed string values and reports failed stdout flushes in the CLI.
-See the [0.2.8 release notes](https://github.com/majiayu000/jsonrepair-rs/releases/tag/v0.2.8)
+**0.2.9** is available on crates.io. It keeps clock and ratio labels, Unicode
+URLs and more embedded quotes intact, and counts bare CR as a line ending.
+See the [0.2.9 release notes](https://github.com/majiayu000/jsonrepair-rs/releases/tag/v0.2.9)
 for the full list of fixes.
 
 `jsonrepair-rs` is a Rust-native repair library for applications that receive
@@ -74,7 +74,7 @@ Or add it manually:
 
 ```toml
 [dependencies]
-jsonrepair-rs = "0.2.8"
+jsonrepair-rs = "0.2.9"
 ```
 
 Minimum supported Rust version for the core library and CLI: 1.70. The optional
