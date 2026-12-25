@@ -52,6 +52,26 @@ class OptimizationGateTests(unittest.TestCase):
             env=self.env, capture_output=True, text=True, timeout=20,
         )
 
+    def test_no_save_does_not_create_report_directories(self):
+        result = self.gate()
+        self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
+        self.assertFalse((self.root / ".omx").exists())
+
+    def test_no_save_ignores_an_unusable_report_path(self):
+        marker = self.root / ".omx"
+        marker.write_text("occupied", encoding="utf-8")
+        result = self.gate()
+        self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
+        self.assertIn("gate     : PASS", result.stdout)
+        self.assertEqual(marker.read_text(encoding="utf-8"), "occupied")
+
+    def test_save_still_writes_the_report(self):
+        result = self.gate("--save-report")
+        self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
+        reports = list((self.root / ".omx" / "reports").glob("opt-round-*.md"))
+        self.assertEqual(len(reports), 1)
+        self.assertIn("- Gate: **PASS**", reports[0].read_text(encoding="utf-8"))
+
     def test_invalid_estimates_stop_before_gate_verdict(self):
         missing = estimate()
         del missing["mean"]["point_estimate"]
