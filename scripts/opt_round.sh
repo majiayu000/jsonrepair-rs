@@ -20,7 +20,7 @@ Runs one optimization validation round:
 Options:
   --baseline <name>           Criterion baseline to compare against (required)
   --require-all-improved      Fail unless every benchmark is statistically improved
-  --eps <float>               Noise epsilon for significance checks (default: 0)
+  --eps <float>               Finite, non-negative noise epsilon for significance checks (default: 0)
   --reruns-on-regression <n>  Extra benchmark reruns after a regressed first pass (default: 2)
   --save-report               Write markdown report under .omx/reports (default: on)
   --no-save-report            Do not write markdown report
@@ -93,6 +93,13 @@ fi
 if ! command -v jq >/dev/null 2>&1; then
   echo "Error: jq is required but not found in PATH" >&2
   exit 3
+fi
+
+# Normalize the threshold before passing it to awk: a nonnumeric -v value
+# can switch comparisons to string ordering and hide real regressions.
+if ! EPS="$(jq -ner --arg raw "$EPS" '$raw | tonumber? | select(isfinite and . >= 0)')"; then
+  echo "Error: --eps must be a finite, non-negative number" >&2
+  exit 1
 fi
 
 if ! [[ "$RERUNS_ON_REGRESSION" =~ ^[0-9]+$ ]]; then
