@@ -251,10 +251,10 @@ def run_case(adapter: Adapter, case: Case, timeout: float) -> Result:
         proc = subprocess.run(
             adapter.command(),
             cwd=ROOT,
-            input=case.input,
+            # Keep exact output distinct from JSON-equivalent line endings.
+            input=case.input.encode("utf-8"),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True,
             timeout=timeout,
         )
     except subprocess.TimeoutExpired:
@@ -263,9 +263,13 @@ def run_case(adapter: Adapter, case: Case, timeout: float) -> Result:
         return Result(case, adapter.name, "error", str(err))
 
     if proc.returncode != 0:
-        return Result(case, adapter.name, "error", compact(proc.stderr or proc.stdout))
+        diagnostic = (proc.stderr or proc.stdout).decode("utf-8", errors="replace")
+        return Result(case, adapter.name, "error", compact(diagnostic))
 
-    output = proc.stdout
+    try:
+        output = proc.stdout.decode("utf-8")
+    except UnicodeDecodeError:
+        return Result(case, adapter.name, "different", "output is not valid UTF-8")
     if output == case.target:
         return Result(case, adapter.name, "exact", "")
 
