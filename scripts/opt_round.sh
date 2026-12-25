@@ -182,9 +182,18 @@ run_bench_pass() {
       exit 3
     fi
 
-    point="$(jq -r '.mean.point_estimate' "$estimates")"
-    lower="$(jq -r '.mean.confidence_interval.lower_bound' "$estimates")"
-    upper="$(jq -r '.mean.confidence_interval.upper_bound' "$estimates")"
+    # jq -r prints "null" for missing fields, which awk can treat as data.
+    # Read a single estimate document and reject unusable values before voting.
+    if ! values="$(jq -ers '
+      select(length == 1) | .[0].mean
+      | [.point_estimate, .confidence_interval.lower_bound, .confidence_interval.upper_bound]
+      | select(all(.[]; type == "number" and isfinite) and .[1] <= .[2])
+      | @tsv
+    ' "$estimates")"; then
+      echo "Error: invalid Criterion change estimates: $estimates" >&2
+      exit 3
+    fi
+    IFS=$'\t' read -r point lower upper <<< "$values"
     classification="$(classify_change "$lower" "$upper")"
 
     case "$classification" in
