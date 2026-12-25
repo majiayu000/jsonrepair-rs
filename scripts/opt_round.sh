@@ -107,6 +107,22 @@ if ! [[ "$RERUNS_ON_REGRESSION" =~ ^[0-9]+$ ]]; then
   exit 1
 fi
 
+# Criterion 0.5 honors its own output directory, then Cargo's target.
+# Give the benchmark and the gate the same directory for every pass.
+if [[ -n "${CRITERION_HOME+x}" ]]; then
+  criterion_dir="${CRITERION_HOME:-.}"
+elif [[ -n "${CARGO_TARGET_DIR+x}" ]]; then
+  criterion_dir="${CARGO_TARGET_DIR:-.}/criterion"
+else
+  if ! target_dir="$(cargo metadata --format-version 1 --no-deps |
+      jq -er '.target_directory | select(type == "string" and length > 0)')"; then
+    echo "Error: cannot determine Cargo target directory for Criterion estimates" >&2
+    exit 3
+  fi
+  criterion_dir="$target_dir/criterion"
+fi
+export CRITERION_HOME="$criterion_dir"
+
 BENCH_NAMES=(
   valid_small
   broken_small
@@ -185,7 +201,7 @@ run_bench_pass() {
 
   for idx in "${!BENCH_NAMES[@]}"; do
     bench="${BENCH_NAMES[$idx]}"
-    estimates="target/criterion/$bench/change/estimates.json"
+    estimates="$criterion_dir/$bench/change/estimates.json"
     if [[ ! -f "$estimates" ]]; then
       echo "Error: missing Criterion change estimates: $estimates" >&2
       exit 3
