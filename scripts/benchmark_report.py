@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from local_cli import build_local_cli
+from report_args import TIMEOUT_RANGE, timeout_seconds
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -110,7 +111,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--iterations", type=int, default=30, help="measured iterations per adapter/case")
     parser.add_argument("--warmups", type=int, default=3, help="warmup iterations per adapter/case")
-    parser.add_argument("--timeout", type=float, default=10.0, help="per-iteration timeout in seconds")
+    parser.add_argument("--timeout", type=timeout_seconds, default=10.0,
+                        help=f"per-iteration adapter timeout ({TIMEOUT_RANGE})")
     parser.add_argument("--output", type=Path, help="write a Markdown report to this path")
     parser.add_argument(
         "--no-build-local",

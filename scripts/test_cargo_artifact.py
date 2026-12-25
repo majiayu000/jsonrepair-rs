@@ -17,7 +17,7 @@ class CargoArtifactTests(unittest.TestCase):
         self.root = Path(scratch.name)
         self.scripts = self.root / "scripts"
         self.scripts.mkdir()
-        for source in ("benchmark_report.py", "compare_competitors.py", "local_cli.py"):
+        for source in ("benchmark_report.py", "compare_competitors.py", "local_cli.py", "report_args.py"):
             path = Path(__file__).with_name(source)
             if path.is_file():
                 shutil.copy(path, self.scripts)

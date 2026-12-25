@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Callable
 
 from local_cli import build_local_cli
+from report_args import TIMEOUT_RANGE, timeout_seconds
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -108,9 +109,9 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--timeout",
-        type=float,
+        type=timeout_seconds,
         default=20.0,
-        help="per-case adapter timeout in seconds",
+        help=f"per-case adapter timeout ({TIMEOUT_RANGE})",
     )
     parser.add_argument(
         "--no-build-local",
