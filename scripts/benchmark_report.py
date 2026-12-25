@@ -204,12 +204,13 @@ def run_case(adapter: Adapter, case: Case, warmups: int, iterations: int, timeou
 
         elapsed_ms = (time.perf_counter() - started) * 1000
         if proc.returncode != 0:
+            diagnostic = proc.stderr.strip() or proc.stdout.strip()
             return empty_measurement(
                 adapter,
                 case,
                 iterations,
                 "error",
-                (proc.stderr or proc.stdout).strip().splitlines()[0],
+                diagnostic.splitlines()[0] if diagnostic else f"adapter exited with status {proc.returncode}",
             )
         try:
             json.loads(proc.stdout)
