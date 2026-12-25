@@ -1,6 +1,7 @@
 """Check measured sample counts without running a build or any adapter."""
 
 import io
+import sys
 import unittest
 from contextlib import redirect_stderr
 from types import SimpleNamespace
@@ -38,6 +39,27 @@ class BenchmarkSampleTests(unittest.TestCase):
                 row = report.run_case(report.Adapter("fixture", ["fixture"], True, ""),
                                       report.Case("fixture", "{}"), 0, 1, 10.0)
                 self.assertEqual((row.status, row.note), ("error", expected))
+
+    def test_only_json_number_syntax_can_produce_a_timing(self):
+        for output, expected in (
+            ("NaN", "error"),
+            ('{"n":[Infinity]}', "error"),
+            ("[-Infinity]", "error"),
+            ("01", "error"),
+            ('["NaN","Infinity","-Infinity",1e400,-0.25]', "ok"),
+            ("9" * 5000, "ok"),
+        ):
+            # Exercise the real process boundary. The adapter emits its argument
+            # verbatim; it doesn't parse or format numbers on the test's behalf.
+            adapter = report.Adapter(
+                "fixture", [sys.executable, "-c", "import sys; print(sys.argv[1])", output],
+                True, "",
+            )
+            with self.subTest(output=output[:40]):
+                row = report.run_case(adapter, report.Case("fixture", "{}"), 0, 1, 10.0)
+                self.assertEqual(row.status, expected)
+                if expected == "error":
+                    self.assertEqual(row.note, "output is not valid JSON")
 
     def test_valid_counts_match_recorded_samples(self):
         for warmups, iterations in ((0, 1), (1, 3), (3, 30)):

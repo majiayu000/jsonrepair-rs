@@ -189,6 +189,10 @@ def select_adapters(raw: str, local_bin: Path) -> list[Adapter]:
     return [known[name]() for name in selected]
 
 
+def reject_non_json_constant(token: str) -> None:
+    raise ValueError(f"invalid JSON constant: {token}")
+
+
 def run_case(adapter: Adapter, case: Case, warmups: int, iterations: int, timeout: float) -> Measurement:
     times: list[float] = []
     note = ""
@@ -218,7 +222,10 @@ def run_case(adapter: Adapter, case: Case, warmups: int, iterations: int, timeou
                 diagnostic.splitlines()[0] if diagnostic else f"adapter exited with status {proc.returncode}",
             )
         try:
-            json.loads(proc.stdout)
+            # Validate syntax only. Numeric conversion adds host-specific limits
+            # and Python accepts bare NaN/Infinity unless explicitly rejected.
+            json.loads(proc.stdout, parse_int=str, parse_float=str,
+                       parse_constant=reject_non_json_constant)
         except ValueError:
             return empty_measurement(adapter, case, iterations, "error", "output is not valid JSON")
         if index >= warmups:
