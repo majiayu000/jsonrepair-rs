@@ -123,7 +123,9 @@ fi
 timestamp="$(date '+%Y%m%d-%H%M%S')"
 report_dir="$ROOT_DIR/.omx/reports"
 report_path="$report_dir/opt-round-$timestamp.md"
-mkdir -p "$report_dir"
+if [[ "$SAVE_REPORT" -eq 1 ]]; then
+  mkdir -p "$report_dir"
+fi
 
 run_report_sections=()
 bench_improved_runs=()
