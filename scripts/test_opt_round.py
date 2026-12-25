@@ -1,0 +1,82 @@
+"""Run the optimization gate against synthetic Criterion artifacts without Rust."""
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+
+SCRIPT = Path(__file__).with_name("opt_round.sh")
+BENCHMARKS = (
+    "valid_small", "broken_small", "valid_large_1k", "broken_large_1k",
+    "nested_100", "comments_100", "string_escapes_200",
+)
+
+
+def estimate(point=0, lower=-0.02, upper=0.02):
+    return {"mean": {"point_estimate": point, "confidence_interval": {
+        "lower_bound": lower, "upper_bound": upper,
+    }}}
+
+
+@unittest.skipUnless(shutil.which("bash") and shutil.which("jq"), "requires bash and jq")
+class OptimizationGateTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.script = self.root / "scripts" / SCRIPT.name
+        self.script.parent.mkdir()
+        shutil.copyfile(SCRIPT, self.script)
+
+        # Keep the actual shell, jq, and awk gate; only replace cargo bench.
+        bindir = self.root / "bin"
+        bindir.mkdir()
+        cargo = bindir / "cargo"
+        cargo.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        cargo.chmod(0o755)
+        self.env = dict(os.environ, PATH=str(bindir) + os.pathsep + os.environ["PATH"])
+        self.estimates = []
+        for name in BENCHMARKS:
+            path = self.root / "target" / "criterion" / name / "change" / "estimates.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(estimate()), encoding="utf-8")
+            self.estimates.append(path)
+
+    def gate(self, *options):
+        return subprocess.run(
+            ["bash", str(self.script), "--baseline", "fixture", "--skip-checks",
+             "--no-save-report", "--reruns-on-regression", "0", *options],
+            env=self.env, capture_output=True, text=True, timeout=20,
+        )
+
+    def test_invalid_estimates_stop_before_gate_verdict(self):
+        missing = estimate()
+        del missing["mean"]["point_estimate"]
+        for raw in (
+            json.dumps(missing), json.dumps(estimate(None)), json.dumps(estimate("0")),
+            json.dumps(estimate(lower=False)), json.dumps(estimate(upper="0.02")),
+            json.dumps(estimate(lower=0.02, upper=-0.02)), "{", "",
+            json.dumps(estimate()) + "\n" + json.dumps(estimate()),
+        ):
+            with self.subTest(raw=raw):
+                self.estimates[0].write_text(raw, encoding="utf-8")
+                run = self.gate()
+                self.assertEqual(run.returncode, 3, (run.stdout, run.stderr))
+                self.assertIn("valid_small/change/estimates.json", run.stderr)
+                self.assertNotIn("gate     :", run.stdout)
+
+    def test_valid_intervals_keep_the_normal_and_strict_verdicts(self):
+        self.assertEqual(self.gate().returncode, 0)
+        self.assertEqual(self.gate("--require-all-improved").returncode, 2)
+        for path in self.estimates:
+            path.write_text(json.dumps(estimate(-0.2, -0.3, -0.1)), encoding="utf-8")
+        run = self.gate("--require-all-improved")
+        self.assertEqual(run.returncode, 0, (run.stdout, run.stderr))
+        self.assertIn("improved : 7", run.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
