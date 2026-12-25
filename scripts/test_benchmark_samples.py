@@ -25,6 +25,20 @@ class BenchmarkSampleTests(unittest.TestCase):
                 cases.assert_not_called()
                 run.assert_not_called()
 
+    def test_nonzero_adapter_exit_is_recorded_even_without_diagnostics(self):
+        for stderr, stdout, expected in (
+            ("", "", "adapter exited with status 7"),
+            (" \n", "\t", "adapter exited with status 7"),
+            (" \n", "stdout message\nsecond line", "stdout message"),
+            ("stderr message\nsecond line", "stdout message", "stderr message"),
+        ):
+            reply = SimpleNamespace(returncode=7, stderr=stderr, stdout=stdout)
+            with self.subTest(stderr=stderr, stdout=stdout), \
+                    patch.object(report.subprocess, "run", return_value=reply):
+                row = report.run_case(report.Adapter("fixture", ["fixture"], True, ""),
+                                      report.Case("fixture", "{}"), 0, 1, 10.0)
+                self.assertEqual((row.status, row.note), ("error", expected))
+
     def test_valid_counts_match_recorded_samples(self):
         for warmups, iterations in ((0, 1), (1, 3), (3, 30)):
             argv = ["benchmark_report.py", "--warmups", str(warmups), "--iterations", str(iterations)]
