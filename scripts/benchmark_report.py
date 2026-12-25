@@ -17,6 +17,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from local_cli import build_local_cli
+
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL_BIN = ROOT / "target" / "release" / "jsonrepair"
@@ -55,13 +57,14 @@ def main() -> int:
     args = parse_args()
     cases = build_cases()
     rust_build = "not selected."
+    local_bin = LOCAL_BIN
     if "jsonrepair-rs" in adapter_names(args.adapters):
         if args.build_local:
-            subprocess.run(["cargo", "build", "--release", "--quiet", "--bin", "jsonrepair"], cwd=ROOT, check=True)
+            local_bin = build_local_cli(ROOT, release=True)
             rust_build = "`cargo build --release` completed for this run."
         else:
             rust_build = "`--no-build-local`; binary provenance not verified."
-    adapters = select_adapters(args.adapters)
+    adapters = select_adapters(args.adapters, local_bin)
 
     measurements: list[Measurement] = []
     for adapter in adapters:
@@ -156,14 +159,14 @@ def adapter_names(raw: str) -> list[str]:
     return [name.strip() for name in raw.split(",") if name.strip()]
 
 
-def select_adapters(raw: str) -> list[Adapter]:
+def select_adapters(raw: str, local_bin: Path) -> list[Adapter]:
     selected = adapter_names(raw)
     known = {
         "jsonrepair-rs": lambda: Adapter(
             name="jsonrepair-rs",
-            command=[str(LOCAL_BIN)],
-            available=LOCAL_BIN.exists(),
-            note=f"{LOCAL_BIN} does not exist",
+            command=[str(local_bin)],
+            available=local_bin.exists(),
+            note=f"{local_bin} does not exist",
         ),
         "llm-json": lambda: Adapter(
             name="llm-json",

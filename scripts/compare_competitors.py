@@ -14,6 +14,8 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Callable
 
+from local_cli import build_local_cli
+
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS_PATH = ROOT / "tests" / "fixtures" / "parity_cases.json"
@@ -51,18 +53,14 @@ class Result:
 def main() -> int:
     args = parse_args()
     cases = load_cases(CORPUS_PATH)
-    adapters = build_adapters(args)
+    adapters = build_adapters(LOCAL_BIN)
     selected = select_adapters(args.adapters, adapters)
     if not selected:
         print("compare_competitors.py: --adapters requires at least one name", file=sys.stderr)
         return 2
 
     if args.build_local and "jsonrepair-rs" in selected:
-        subprocess.run(
-            ["cargo", "build", "--quiet", "--bin", "jsonrepair"],
-            cwd=ROOT,
-            check=True,
-        )
+        adapters["jsonrepair-rs"] = local_adapter(build_local_cli(ROOT))
 
     results: list[Result] = []
     adapter_notes: dict[str, str] = {}
@@ -148,16 +146,20 @@ def load_cases(path: Path) -> list[Case]:
     return cases
 
 
-def build_adapters(args: argparse.Namespace) -> dict[str, Adapter]:
+def local_adapter(binary: Path) -> Adapter:
+    return Adapter(
+        name="jsonrepair-rs",
+        description="local Rust CLI from this repository",
+        available=lambda: command_exists(str(binary)),
+        command=lambda: [str(binary)],
+        version=lambda: command_version([str(binary), "--version"]),
+    )
+
+
+def build_adapters(local_bin: Path) -> dict[str, Adapter]:
     python = sys.executable
     return {
-        "jsonrepair-rs": Adapter(
-            name="jsonrepair-rs",
-            description="local Rust CLI from this repository",
-            available=lambda: command_exists(str(LOCAL_BIN)),
-            command=lambda: [str(LOCAL_BIN)],
-            version=lambda: command_version([str(LOCAL_BIN), "--version"]),
-        ),
+        "jsonrepair-rs": local_adapter(local_bin),
         "js-jsonrepair": Adapter(
             name="js-jsonrepair",
             description="josdejong/jsonrepair via npx",
