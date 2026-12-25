@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Callable
 
@@ -265,19 +266,29 @@ def run_case(adapter: Adapter, case: Case, timeout: float) -> Result:
     if output == case.target:
         return Result(case, adapter.name, "exact", "")
 
-    target_value = parse_json(case.target)
-    output_value = parse_json(output)
-    if target_value is not None and output_value == target_value:
+    if same_json_value(case.target, output):
         return Result(case, adapter.name, "semantic", "valid JSON, formatting differs")
 
     return Result(case, adapter.name, "different", diff_note(case.target, output))
 
 
-def parse_json(value: str) -> object | None:
+def same_json_value(target: str, output: str) -> bool:
+    def number(token: str) -> tuple[Decimal]:
+        # Tag exact decimals so they never compare equal to booleans.
+        # No JSON array or object decodes to a tuple.
+        return (Decimal(token),)
+
+    def reject_constant(token: str) -> None:
+        raise ValueError(f"invalid JSON constant: {token}")
+
+    def decode(value: str) -> object:
+        return json.loads(value, parse_int=number, parse_float=number,
+                          parse_constant=reject_constant)
+
     try:
-        return json.loads(value)
-    except json.JSONDecodeError:
-        return None
+        return decode(target) == decode(output)
+    except (ValueError, InvalidOperation):
+        return False
 
 
 def diff_note(target: str, actual: str) -> str:

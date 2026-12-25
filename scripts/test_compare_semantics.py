@@ -1,0 +1,46 @@
+"""The compatibility gate compares JSON values, not Python truthiness or floats."""
+
+import unittest
+from subprocess import CompletedProcess
+from unittest.mock import patch
+
+import compare_competitors as report
+
+
+class JsonParityTests(unittest.TestCase):
+    def status(self, target, output):
+        adapter = report.Adapter("fixture", "synthetic", lambda: (True, ""),
+                                 lambda: ["fixture"], lambda: "fixture")
+        case = report.Case("one", "demo", "synthetic", "{}", target, None)
+        result = CompletedProcess(args=["fixture"], returncode=0, stdout=output, stderr="")
+        with patch.object(report.subprocess, "run", return_value=result):
+            return report.run_case(adapter, case, 1).status
+
+    def test_different(self):
+        for target, output in (
+            ('{"flag":true}', '{"flag":1}'),
+            ('[{"n":0}]', '[{"n":false}]'),
+            ("9007199254740992.0", "9007199254740993.0"),
+            ("1e400", "2e400"),
+            ("1e400", "Infinity"),
+            ("null", "not JSON"),
+            ("1", "[1]"),
+        ):
+            with self.subTest(target=target, output=output):
+                self.assertEqual(self.status(target, output), "different")
+
+    def test_formatting_only(self):
+        for target, output in (
+            ("null", " null\n"),
+            ('{"a":1,"b":true}', '{"b": true, "a": 1.0}'),
+            ("[0,1e2]", "[-0.0,100]"),
+        ):
+            with self.subTest(target=target, output=output):
+                self.assertEqual(self.status(target, output), "semantic")
+
+    def test_exact_output(self):
+        self.assertEqual(self.status('{"flag":true}', '{"flag":true}'), "exact")
+
+
+if __name__ == "__main__":
+    unittest.main()
