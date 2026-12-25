@@ -72,6 +72,28 @@ class OptimizationGateTests(unittest.TestCase):
         self.assertEqual(len(reports), 1)
         self.assertIn("- Gate: **PASS**", reports[0].read_text(encoding="utf-8"))
 
+    def test_invalid_epsilon_stops_before_benchmark_or_verdict(self):
+        # These intervals are all regressions. A nonnumeric epsilon must not
+        # silently turn them into a passing report through awk coercion.
+        for path in self.estimates:
+            path.write_text(json.dumps(estimate(0.2, 0.1, 0.3)), encoding="utf-8")
+        for value in ("oops", "", "-0.01", "nan", "inf", "-inf", "1e999"):
+            with self.subTest(value=value):
+                run = self.gate("--save-report", "--eps", value)
+                self.assertEqual(run.returncode, 1, (run.stdout, run.stderr))
+                self.assertIn("--eps", run.stderr)
+                self.assertNotIn("Running", run.stdout)
+                self.assertNotIn("gate     :", run.stdout)
+                self.assertFalse((self.root / ".omx").exists())
+
+    def test_finite_epsilon_sets_the_strict_improvement_threshold(self):
+        for path in self.estimates:
+            path.write_text(json.dumps(estimate(-0.2, -0.3, -0.1)), encoding="utf-8")
+        for value, code in (("0", 0), ("5e-2", 0), (".4", 2)):
+            with self.subTest(value=value):
+                run = self.gate("--require-all-improved", "--eps", value)
+                self.assertEqual(run.returncode, code, (run.stdout, run.stderr))
+
     def test_invalid_estimates_stop_before_gate_verdict(self):
         missing = estimate()
         del missing["mean"]["point_estimate"]
