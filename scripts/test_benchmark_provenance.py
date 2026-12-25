@@ -19,6 +19,11 @@ class BenchmarkBuildTests(unittest.TestCase):
         local.__str__.return_value = "synthetic-cli"
         local.exists.side_effect = lambda: prior or "cargo" in calls
 
+        def build_cli(root, *, release):
+            self.assertEqual((root, release), (report.ROOT, True))
+            calls.append("cargo")
+            return local
+
         def spawn(cmd, **kwargs):
             calls.append(cmd[0])
             return SimpleNamespace(stdout="{}", stderr="", returncode=0)
@@ -26,6 +31,7 @@ class BenchmarkBuildTests(unittest.TestCase):
         out = io.StringIO()
         with patch.object(report.sys, "argv", argv), \
                 patch.object(report, "LOCAL_BIN", local), \
+                patch.object(report, "build_local_cli", side_effect=build_cli), \
                 patch.object(report, "build_cases", return_value=[report.Case("demo", "{}")]), \
                 patch.object(report.shutil, "which", return_value=None), \
                 patch.object(report, "python_repair_version", return_value="mock"), \
