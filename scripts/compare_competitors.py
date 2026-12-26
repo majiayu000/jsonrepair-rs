@@ -131,6 +131,10 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def reject_constant(token: str) -> None:
+    raise ValueError(f"invalid JSON constant: {token}")
+
+
 def load_cases(path: Path) -> list[Case]:
     data = json.loads(path.read_text(encoding="utf-8"))
     if data.get("schema_version") != 1:
@@ -147,13 +151,22 @@ def load_cases(path: Path) -> list[Case]:
         if name in names:
             raise ValueError(f"duplicate parity case name {name!r} in {path}")
         names.add(name)
+        target = raw.get(TARGET_FIELD)
+        if not isinstance(target, str):
+            raise ValueError(f"parity case {name!r} requires an expected JSON string in {path}")
+        try:
+            # Validate the oracle before an adapter can earn an exact match.
+            # Syntax does not depend on native integer size or float precision.
+            json.loads(target, parse_int=str, parse_float=str, parse_constant=reject_constant)
+        except ValueError as err:
+            raise ValueError(f"invalid expected JSON for parity case {name!r} in {path}: {err}") from err
         cases.append(
             Case(
                 name=name,
                 category=raw["category"],
                 source=raw["source"],
                 input=raw["input"],
-                target=raw[TARGET_FIELD],
+                target=target,
                 divergence=raw.get("divergence"),
             )
         )
@@ -303,9 +316,6 @@ def same_json_value(target: str, output: str) -> bool:
         # Tag exact decimals so they never compare equal to booleans.
         # No JSON array or object decodes to a tuple.
         return (Decimal(token),)
-
-    def reject_constant(token: str) -> None:
-        raise ValueError(f"invalid JSON constant: {token}")
 
     def object_members(pairs: list[tuple[str, object]]) -> dict[str, list[object]]:
         # Ordinary dict decoding drops earlier values for a repeated name.
