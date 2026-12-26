@@ -31,7 +31,10 @@ scripts/opt_round.sh --baseline before-change
 ```
 
 The gate script reruns noisy Criterion results and checks Criterion estimates
-instead of trusting a single benchmark pass.
+instead of trusting a single benchmark pass. Every expected case must produce a
+new change estimate in each comparison pass. If any is missing, the gate exits
+with code 3 rather than counting an older estimate. Use a separate Criterion
+output directory for concurrently running benchmarks.
 
 ## CLI Throughput Report
 

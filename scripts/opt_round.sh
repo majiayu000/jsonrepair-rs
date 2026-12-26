@@ -189,6 +189,45 @@ classify_change() {
   }'
 }
 
+# Criterion reuses <bench>/change across comparisons. A successful command
+# that omits a case must not leave its previous estimate eligible to vote.
+run_fresh_comparison() (
+  local previous bench file
+  mkdir -p -- "$criterion_dir"
+  previous="$(mktemp -d "$criterion_dir/.opt-round.XXXXXXXX")"
+  restore_previous() {
+    local saved
+    for saved in "$previous"/*.json; do
+      [[ -f "$saved" ]] || continue
+      bench="${saved##*/}"
+      file="$criterion_dir/${bench%.json}/change/estimates.json"
+      if [[ -e "$file" ]]; then
+        rm -f -- "$saved"  # Criterion wrote a replacement.
+      else
+        mkdir -p -- "${file%/*}"
+        mv -- "$saved" "$file"
+      fi
+    done
+    rmdir -- "$previous"
+  }
+  trap restore_previous EXIT
+  for bench in "${BENCH_NAMES[@]}"; do
+    file="$criterion_dir/$bench/change/estimates.json"
+    if [[ -f "$file" ]]; then
+      mv -- "$file" "$previous/$bench.json"
+    fi
+  done
+
+  cargo bench --bench benchmark -- --baseline "$SERIES_BASELINE"
+  for bench in "${BENCH_NAMES[@]}"; do
+    file="$criterion_dir/$bench/change/estimates.json"
+    if [[ ! -f "$file" ]]; then
+      echo "Error: missing current Criterion change estimates: $file" >&2
+      exit 3
+    fi
+  done
+)
+
 run_bench_pass() {
   local run_number="$1"
   local run_improved=0
@@ -197,15 +236,11 @@ run_bench_pass() {
   local run_rows=()
 
   echo "[opt-round] Running $SERIES_NAME pass $run_number against baseline: $SERIES_BASELINE"
-  cargo bench --bench benchmark -- --baseline "$SERIES_BASELINE"
+  run_fresh_comparison
 
   for idx in "${!BENCH_NAMES[@]}"; do
     bench="${BENCH_NAMES[$idx]}"
     estimates="$criterion_dir/$bench/change/estimates.json"
-    if [[ ! -f "$estimates" ]]; then
-      echo "Error: missing Criterion change estimates: $estimates" >&2
-      exit 3
-    fi
 
     # jq -r prints "null" for missing fields, which awk can treat as data.
     # Read a single estimate document and reject unusable values before voting.
