@@ -210,6 +210,8 @@ def run_case(adapter: Adapter, case: Case, warmups: int, iterations: int, timeou
             )
         except subprocess.TimeoutExpired:
             return empty_measurement(adapter, case, iterations, "error", f"timed out after {timeout:g}s")
+        except OSError as err:
+            return empty_measurement(adapter, case, iterations, "error", f"could not start adapter: {err}")
 
         elapsed_ms = (time.perf_counter() - started) * 1000
         if proc.returncode != 0:
