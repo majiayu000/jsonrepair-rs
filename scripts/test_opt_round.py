@@ -133,6 +133,47 @@ class OptimizationGateTests(unittest.TestCase):
             self.assertEqual((bench / kind / "estimates.json").read_text(encoding="utf-8"), kind)
         self.assertEqual(list(active.glob(".opt-round.*")), [])
 
+    def test_partial_refresh_restores_previous_set_on_cargo_or_artifact_failure(self):
+        for cargo_status, expected in ((17, 17), (0, 3)):
+            with self.subTest(cargo_status=cargo_status):
+                active = self.root / f"previous-{cargo_status}"
+                # One case has old evidence; another is being emitted for the first time.
+                old = active / "valid_small/change/estimates.json"
+                baseline = active / "valid_small/fixture/estimates.json"
+                new = active / "broken_small/change/estimates.json"
+                for path in (old, baseline):
+                    path.parent.mkdir(parents=True)
+                    path.write_bytes(b"old evidence\n")
+                (self.root / "bin/cargo").write_text(
+                    '#!/bin/sh\n'
+                    'for bench in valid_small broken_small; do\n'
+                    '  dir="$CRITERION_HOME/$bench/change"\n'
+                    '  mkdir -p "$dir"\n'
+                    '  echo partial > "$dir/estimates.json"\n'
+                    'done\n'
+                    f'exit {cargo_status}\n', encoding="utf-8",
+                )
+                run = self.gate(env={**self.env, "CRITERION_HOME": str(active)})
+                self.assertEqual(run.returncode, expected, (run.stdout, run.stderr))
+                self.assertNotIn("gate     :", run.stdout)
+                self.assertEqual(old.read_bytes(), b"old evidence\n")
+                self.assertFalse(new.exists())
+                self.assertEqual(baseline.read_bytes(), b"old evidence\n")
+                self.assertEqual(list(active.glob(".opt-round.*")), [])
+
+    def test_successful_refresh_keeps_all_new_estimates(self):
+        active = self.root / "complete"
+        for name in BENCHMARKS:
+            path = active / name / "change/estimates.json"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"old evidence\n")
+        run = self.gate(env={**self.env, "CRITERION_HOME": str(active)})
+        self.assertEqual(run.returncode, 0, (run.stdout, run.stderr))
+        for fixture in self.estimates:
+            self.assertEqual((active / fixture.relative_to(self.fixtures)).read_bytes(),
+                             fixture.read_bytes())
+        self.assertEqual(list(active.glob(".opt-round.*")), [])
+
     def test_unresolved_target_directory_does_not_fall_back_to_stale_estimates(self):
         (self.root / "bin/cargo").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
         run = self.gate("--save-report")
