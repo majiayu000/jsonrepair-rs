@@ -36,6 +36,7 @@ call that out.
 | Missing commas | Yes | Yes | Yes | missing-comma tests and fixtures |
 | Leading commas | Not specifically documented | Not specifically documented | Yes | leading-comma tests |
 | Trailing commas | Yes | Yes | Yes | trailing-comma tests and fixtures |
+| Redundant array separators | JS 3.15.0 may change structure ([#208](https://github.com/josdejong/jsonrepair/issues/208)) | Not evaluated | Drop surplus array commas without inserting nulls | `tests/redundant_array_commas.rs` |
 | Missing closing brackets/braces | Yes | Yes | Yes | truncation tests and fixtures |
 | Truncated JSON values and strings | Yes | Yes | Yes | truncation tests |
 | Missing colons | Not specifically listed | Yes, broadly documented | Yes | missing-colon tests |
