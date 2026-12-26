@@ -3,6 +3,8 @@ import json
 import os
 import shutil
 import subprocess
+import sys
+import textwrap
 import tempfile
 import unittest
 from pathlib import Path
@@ -35,18 +37,35 @@ class OptimizationGateTests(unittest.TestCase):
         bindir = self.root / "bin"
         bindir.mkdir()
         cargo = bindir / "cargo"
-        cargo.write_text(
-            '#!/bin/sh\nif [ "$1" = metadata ]; then\n'
-            '  jq -n --arg dir "${FAKE_CARGO_TARGET:-$PWD/target}" \'{target_directory:$dir}\'\n'
-            'fi\n', encoding="utf-8",
-        )
+        cargo.write_text("#!" + sys.executable + "\n" + textwrap.dedent("""\
+            import json, os, shutil, sys
+            from pathlib import Path
+            if sys.argv[1] == "metadata":
+                print(json.dumps({"target_directory":
+                    os.environ.get("FAKE_CARGO_TARGET", str(Path.cwd() / "target"))}))
+            elif sys.argv[1] == "bench" and "--baseline" in sys.argv:
+                src = Path(os.environ["FAKE_ESTIMATES"])
+                count = src / "pass-count"
+                current = int(count.read_text()) + 1 if count.exists() else 1
+                count.write_text(str(current))
+                for path in src.glob("*/change/estimates.json"):
+                    relative = path.relative_to(src)
+                    if (current == int(os.environ.get("OMIT_PASS", "0"))
+                            and relative.parts[0] == "valid_small"):
+                        continue
+                    dest = Path(os.environ["CRITERION_HOME"]) / relative
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(path, dest)
+            """), encoding="utf-8")
         cargo.chmod(0o755)
-        self.env = dict(os.environ, PATH=str(bindir) + os.pathsep + os.environ["PATH"])
-        for name in ("CRITERION_HOME", "CARGO_TARGET_DIR", "FAKE_CARGO_TARGET"):
+        self.fixtures = self.root / "fixtures"
+        self.env = dict(os.environ, PATH=str(bindir) + os.pathsep + os.environ["PATH"],
+                        FAKE_ESTIMATES=str(self.fixtures))
+        for name in ("CRITERION_HOME", "CARGO_TARGET_DIR", "FAKE_CARGO_TARGET", "OMIT_PASS"):
             self.env.pop(name, None)
         self.estimates = []
         for name in BENCHMARKS:
-            path = self.root / "target" / "criterion" / name / "change" / "estimates.json"
+            path = self.fixtures / name / "change" / "estimates.json"
             path.parent.mkdir(parents=True)
             path.write_text(json.dumps(estimate()), encoding="utf-8")
             self.estimates.append(path)
@@ -62,21 +81,57 @@ class OptimizationGateTests(unittest.TestCase):
         # Stale estimates say every benchmark improved. The active output
         # directory contains unchanged estimates, so strict mode must fail.
         for path in self.estimates:
-            path.write_text(json.dumps(estimate(-0.2, -0.3, -0.1)), encoding="utf-8")
+            stale = self.root / "target/criterion" / path.relative_to(self.fixtures)
+            stale.parent.mkdir(parents=True)
+            stale.write_text(json.dumps(estimate(-0.2, -0.3, -0.1)), encoding="utf-8")
         locations = (
-            ({"CRITERION_HOME": "criterion run", "CARGO_TARGET_DIR": "other"}, "criterion run"),
-            ({"CARGO_TARGET_DIR": "target run"}, "target run/criterion"),
-            ({"FAKE_CARGO_TARGET": str(self.root / "configured target")}, "configured target/criterion"),
+            {"CRITERION_HOME": "criterion run", "CARGO_TARGET_DIR": "other"},
+            {"CARGO_TARGET_DIR": "target run"},
+            {"FAKE_CARGO_TARGET": str(self.root / "configured target")},
         )
-        for settings, active in locations:
+        for settings in locations:
             with self.subTest(settings=settings):
-                for path in self.estimates:
-                    dest = self.root / active / path.relative_to(self.root / "target/criterion")
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    dest.write_text(json.dumps(estimate()), encoding="utf-8")
                 run = self.gate("--require-all-improved", env={**self.env, **settings})
                 self.assertEqual(run.returncode, 2, (run.stdout, run.stderr))
                 self.assertIn("unchanged: 7", run.stdout)
+
+    def test_prior_estimate_cannot_fill_a_gap_in_any_pass(self):
+        # Even a successful benchmark command may no longer emit an expected
+        # case. Old data in the active directory is not a current measurement.
+        for stage, omit, reruns in (("primary", 1, 0), ("rerun", 2, 1), ("control", 2, 0)):
+            with self.subTest(stage=stage):
+                count = self.fixtures / "pass-count"
+                if count.exists():
+                    count.unlink()
+                data = json.dumps(estimate(0.2, 0.1, 0.3) if omit == 2
+                                  else estimate(-0.2, -0.3, -0.1))
+                for path in self.estimates:
+                    path.write_text(data, encoding="utf-8")
+                active = self.root / stage
+                stale = active / "valid_small/change/estimates.json"
+                stale.parent.mkdir(parents=True)
+                stale.write_text(data, encoding="utf-8")
+                run = self.gate("--require-all-improved", "--reruns-on-regression", str(reruns),
+                                env={**self.env, "CRITERION_HOME": str(active), "OMIT_PASS": str(omit)})
+                self.assertEqual(run.returncode, 3, (run.stdout, run.stderr))
+                self.assertIn("valid_small/change/estimates.json", run.stderr)
+                self.assertNotIn("gate     :", run.stdout)
+                self.assertEqual(stale.read_text(encoding="utf-8"), data)
+
+    def test_failed_benchmark_keeps_previous_estimates_and_named_baseline(self):
+        active = self.root / "previous run"
+        bench = active / "valid_small"
+        for kind in ("change", "fixture"):
+            path = bench / kind / "estimates.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(kind, encoding="utf-8")
+        (self.root / "bin/cargo").write_text("#!/bin/sh\nexit 17\n", encoding="utf-8")
+        run = self.gate(env={**self.env, "CRITERION_HOME": str(active)})
+        self.assertEqual(run.returncode, 17, (run.stdout, run.stderr))
+        self.assertNotIn("gate     :", run.stdout)
+        for kind in ("change", "fixture"):
+            self.assertEqual((bench / kind / "estimates.json").read_text(encoding="utf-8"), kind)
+        self.assertEqual(list(active.glob(".opt-round.*")), [])
 
     def test_unresolved_target_directory_does_not_fall_back_to_stale_estimates(self):
         (self.root / "bin/cargo").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
