@@ -40,6 +40,10 @@ report.
 | `error` | The adapter returned a non-zero status or timed out. |
 | `skipped` | The requested adapter was not available locally. |
 
+For semantic comparisons, distinct object names may appear in any order.
+When a name is repeated, its number of occurrences and their value order must
+match. For example, `{"a":1,"a":2}` does not match `{"a":2}`.
+
 Use `--fail-on-difference` when the report is part of a manual compatibility
 gate. Do not add that mode to normal CI unless the competitor toolchain is
 pinned and installed by the workflow.
