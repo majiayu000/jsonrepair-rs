@@ -1,14 +1,17 @@
-"""Build the repository's jsonrepair CLI and return the executable Cargo selected."""
+"""Locate executables reported by Cargo instead of guessing their target directory."""
 import json
 import subprocess
 from pathlib import Path
 
 
-def build_local_cli(root: Path, *, release: bool = False) -> Path:
-    command = ["cargo", "build", "--quiet", "--bin", "jsonrepair",
+def build_executable(root: Path, kind: str, name: str, *, release: bool = False,
+                     locked: bool = False) -> Path:
+    command = ["cargo", "build", "--quiet", f"--{kind}", name,
                "--message-format=json-render-diagnostics"]
     if release:
         command.append("--release")
+    if locked:
+        command.append("--locked")
     build = subprocess.run(command, cwd=root, check=True, stdout=subprocess.PIPE, text=True)
     for line in build.stdout.splitlines():
         if not line.startswith("{"):
@@ -16,8 +19,12 @@ def build_local_cli(root: Path, *, release: bool = False) -> Path:
         message = json.loads(line)
         target = message.get("target", {})
         if (message.get("reason") == "compiler-artifact"
-                and target.get("name") == "jsonrepair"
-                and target.get("kind") == ["bin"]
+                and target.get("name") == name
+                and target.get("kind") == [kind]
                 and message.get("executable")):
             return Path(message["executable"])
-    raise SystemExit("Cargo did not report an executable for the jsonrepair binary")
+    raise SystemExit(f"Cargo did not report an executable for the {name} {kind} target")
+
+
+def build_local_cli(root: Path, *, release: bool = False) -> Path:
+    return build_executable(root, "bin", "jsonrepair", release=release)

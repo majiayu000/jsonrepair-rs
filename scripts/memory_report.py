@@ -11,6 +11,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from local_cli import build_executable
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -26,7 +28,7 @@ def main():
         parser.error("this experiment requires macOS /usr/bin/time -l (RSS in bytes)")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    binary = ROOT / "target/release/examples/memory_probe"
+    binary = build_executable(ROOT, "example", "memory_probe", release=True, locked=True)
     # Exact public synthetic reproducer 1, not a captured customer payload:
     # https://github.com/GCWing/OpenBitFun/issues/3229#issuecomment-6030422809
     cases = [("public-heading", '{"plan": # Markdown heading"}',
