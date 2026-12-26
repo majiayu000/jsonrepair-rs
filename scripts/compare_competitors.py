@@ -237,12 +237,18 @@ def command_version(command: list[str]) -> str:
             cwd=ROOT,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True,
             timeout=20,
         )
     except (OSError, subprocess.TimeoutExpired) as err:
         return f"version unavailable: {err}"
-    output = (proc.stdout or proc.stderr).strip()
+    if proc.returncode != 0:
+        return f"version unavailable (exit {proc.returncode})"
+    # Decode only the stream carrying the version, not unrelated diagnostics.
+    raw = proc.stdout.strip() or proc.stderr.strip()
+    try:
+        output = raw.decode("utf-8").strip()
+    except UnicodeDecodeError:
+        return "version unavailable"
     return output.splitlines()[0] if output else "version unavailable"
 
 
