@@ -263,6 +263,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | Unquoted object keys | `{name: "Ada"}` -> `{"name": "Ada"}` |
 | Missing commas | `[1 2 3]` -> `[1, 2, 3]` |
 | Leading or trailing commas | `[1,2,]` -> `[1,2]` |
+| Redundant array separators | `[1,,3]` -> `[1,3]` (drops surplus commas, keeps explicit `null`) |
 | Missing colons | `{"a" 1}` -> `{"a": 1}` |
 | Missing object values | `{"a":}` -> `{"a":null}` |
 | JavaScript, Python, and case variants | `True`, `False`, `None`, `undefined`, `NaN`, `Infinity` |

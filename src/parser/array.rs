@@ -17,8 +17,8 @@ impl JsonRepairer {
         self.pos += 1;
         self.parse_whitespace_and_comments();
 
-        // Skip leading comma: [,1,2]
-        if self.skip_char(',') {
+        // Skip surplus leading commas: [,,1,2]
+        while self.skip_char(',') {
             self.parse_whitespace_and_comments();
         }
 
@@ -29,7 +29,15 @@ impl JsonRepairer {
         {
             if !initial {
                 let processed_comma = self.parse_char(',');
-                if !processed_comma {
+                if processed_comma {
+                    // Keep the first separator, discard extra separators in
+                    // this array rather than prematurely ending the container.
+                    // Whitespace is copied and comments follow existing policy.
+                    self.parse_whitespace_and_comments();
+                    while self.skip_char(',') {
+                        self.parse_whitespace_and_comments();
+                    }
+                } else {
                     // Missing comma.
                     self.insert_before_last_whitespace(",");
                 }
