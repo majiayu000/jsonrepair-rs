@@ -192,11 +192,21 @@ classify_change() {
 # Criterion reuses <bench>/change across comparisons. A successful command
 # that omits a case must not leave its previous estimate eligible to vote.
 run_fresh_comparison() (
-  local previous bench file
+  local previous bench file refresh_started=0
   mkdir -p -- "$criterion_dir"
   previous="$(mktemp -d "$criterion_dir/.opt-round.XXXXXXXX")"
   restore_previous() {
-    local saved
+    local status=$? saved
+    if [[ "$status" -ne 0 && "$refresh_started" -eq 1 ]]; then
+      # Staging completed, so any estimates at these paths came from the
+      # incomplete pass. Restore both the old bytes and previously absent cases.
+      for bench in "${BENCH_NAMES[@]}"; do
+        file="$criterion_dir/$bench/change/estimates.json"
+        if [[ -f "$file" ]]; then
+          rm -f -- "$file"
+        fi
+      done
+    fi
     for saved in "$previous"/*.json; do
       [[ -f "$saved" ]] || continue
       bench="${saved##*/}"
@@ -218,6 +228,7 @@ run_fresh_comparison() (
     fi
   done
 
+  refresh_started=1
   cargo bench --bench benchmark -- --baseline "$SERIES_BASELINE"
   for bench in "${BENCH_NAMES[@]}"; do
     file="$criterion_dir/$bench/change/estimates.json"
