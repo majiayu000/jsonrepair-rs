@@ -337,9 +337,13 @@ def python_repair_version() -> str:
 
 def rust_version() -> str:
     try:
-        result = subprocess.run(["rustc", "--version"], capture_output=True, text=True, check=True)
-        return result.stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
+        # This is optional metadata collected after the timed cases. Ignore
+        # unrelated diagnostics, and do not wait indefinitely for a toolchain.
+        result = subprocess.run(["rustc", "--version"], stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, check=True, timeout=5)
+        version = result.stdout.decode("utf-8").strip()
+        return version.splitlines()[0] if version else "unavailable"
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
         return "unavailable"
 
 
