@@ -288,9 +288,17 @@ def same_json_value(target: str, output: str) -> bool:
     def reject_constant(token: str) -> None:
         raise ValueError(f"invalid JSON constant: {token}")
 
+    def object_members(pairs: list[tuple[str, object]]) -> dict[str, list[object]]:
+        # Ordinary dict decoding drops earlier values for a repeated name.
+        # Ignore the order of distinct names, but keep every occurrence per name.
+        members: dict[str, list[object]] = {}
+        for key, value in pairs:
+            members.setdefault(key, []).append(value)
+        return members
+
     def decode(value: str) -> object:
         return json.loads(value, parse_int=number, parse_float=number,
-                          parse_constant=reject_constant)
+                          parse_constant=reject_constant, object_pairs_hook=object_members)
 
     try:
         return decode(target) == decode(output)

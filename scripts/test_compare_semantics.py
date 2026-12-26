@@ -24,6 +24,10 @@ class JsonParityTests(unittest.TestCase):
             ("9007199254740992.0", "9007199254740993.0"),
             ("1e400", "2e400"),
             ("1e400", "Infinity"),
+            ('{"a":2}', '{"a":1,"a":2}'),
+            ('{"a":1,"a":2}', '{"a":2}'),
+            ('[{"a":1,"a":2,"a":3}]', '[{"a":2,"a":1,"a":3}]'),
+            ('{"a":[1,2]}', '{"a":1,"a":2}'),
             ("null", "not JSON"),
             ("1", "[1]"),
         ):
@@ -34,6 +38,7 @@ class JsonParityTests(unittest.TestCase):
         for target, output in (
             ("null", " null\n"),
             ('{"a":1,"b":true}', '{"b": true, "a": 1.0}'),
+            ('{"a":1,"b":true,"a":2}', '{"b":true, "a":1.0, "a":2}'),
             ("[0,1e2]", "[-0.0,100]"),
         ):
             with self.subTest(target=target, output=output):
