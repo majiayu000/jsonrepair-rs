@@ -53,6 +53,34 @@ class ComparisonCorpusTests(unittest.TestCase):
         self.assertIn("duplicate parity case name 'sample'", run.stderr)
         self.assertEqual(self.output.read_text(encoding="utf-8"), "previous report")
 
+    def test_invalid_oracle_cannot_match_an_adapter_verbatim(self):
+        for target in ('{"broken":}', '{"x":[NaN]}', "Infinity", "-Infinity"):
+            with self.subTest(target=target):
+                case = self.case("broken-oracle", target)
+                case["input"] = target  # the echo adapter would match it exactly
+                run = self.run_report([case])
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn("invalid expected JSON for parity case 'broken-oracle'", run.stderr)
+                self.assertEqual(self.output.read_text(encoding="utf-8"), "previous report")
+
+    def test_missing_or_non_string_oracle_is_a_corpus_error(self):
+        for case in (self.case("wrong-type", {}), self.case("wrong-type", None),
+                     {k: v for k, v in self.case("wrong-type", "").items() if k != "expected"}):
+            with self.subTest(case=case):
+                run = self.run_report([case])
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn("parity case 'wrong-type' requires an expected JSON string", run.stderr)
+                self.assertEqual(self.output.read_text(encoding="utf-8"), "previous report")
+
+    def test_valid_numeric_syntax_and_quoted_constants_can_match(self):
+        target = '["NaN","Infinity",1e400,' + "9" * 5000 + "]"
+        case = self.case("valid-oracle", target)
+        case["input"] = target
+        run = self.run_report([case])
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("| `valid-oracle` | `test` | `synthetic` | exact |",
+                      self.output.read_text(encoding="utf-8"))
+
     def test_distinct_cases_still_report_their_actual_results(self):
         run = self.run_report([self.case("mismatch", "[]"), self.case("match", "{}")])
         self.assertEqual(run.returncode, 1, run.stderr)
