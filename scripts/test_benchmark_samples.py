@@ -33,12 +33,29 @@ class BenchmarkSampleTests(unittest.TestCase):
             (" \n", "stdout message\nsecond line", "stdout message"),
             ("stderr message\nsecond line", "stdout message", "stderr message"),
         ):
-            reply = SimpleNamespace(returncode=7, stderr=stderr, stdout=stdout)
+            reply = SimpleNamespace(returncode=7, stderr=stderr.encode(), stdout=stdout.encode())
             with self.subTest(stderr=stderr, stdout=stdout), \
                     patch.object(report.subprocess, "run", return_value=reply):
                 row = report.run_case(report.Adapter("fixture", ["fixture"], True, ""),
                                       report.Case("fixture", "{}"), 0, 1, 10.0)
                 self.assertEqual((row.status, row.note), ("error", expected))
+
+    def test_non_utf8_bytes_are_handled_per_stream(self):
+        for code, stdout, stderr, status, note in (
+            (0, b'{"ok":true}', b"progress\xff", "ok", ""),
+            (0, b'"\xff"', b"", "error", "output is not valid UTF-8"),
+            (7, b"", b"failed \xff", "error", "failed �"),
+            (7, b"failed \xff", b"  ", "error", "failed �"),
+        ):
+            command = [
+                sys.executable, "-c",
+                f"import sys; sys.stdout.buffer.write({stdout!r}); "
+                f"sys.stderr.buffer.write({stderr!r}); sys.exit({code})",
+            ]
+            with self.subTest(code=code, stdout=stdout, stderr=stderr):
+                row = report.run_case(report.Adapter("fixture", command, True, ""),
+                                      report.Case("fixture", "{}"), 0, 1, 5)
+                self.assertEqual((row.status, row.note), (status, note))
 
     def test_only_json_number_syntax_can_produce_a_timing(self):
         for output, expected in (
@@ -64,7 +81,7 @@ class BenchmarkSampleTests(unittest.TestCase):
     def test_valid_counts_match_recorded_samples(self):
         for warmups, iterations in ((0, 1), (1, 3), (3, 30)):
             argv = ["benchmark_report.py", "--warmups", str(warmups), "--iterations", str(iterations)]
-            reply = SimpleNamespace(returncode=0, stdout="{}", stderr="")
+            reply = SimpleNamespace(returncode=0, stdout=b"{}", stderr=b"")
             with self.subTest(warmups=warmups, iterations=iterations), \
                     patch.object(report.sys, "argv", argv), \
                     patch.object(report.subprocess, "run", return_value=reply) as run, \
