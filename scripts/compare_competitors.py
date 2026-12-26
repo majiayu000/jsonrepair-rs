@@ -53,7 +53,11 @@ class Result:
 
 def main() -> int:
     args = parse_args()
-    cases = load_cases(CORPUS_PATH)
+    try:
+        cases = load_cases(CORPUS_PATH)
+    except ValueError as err:
+        print(f"compare_competitors.py: {err}", file=sys.stderr)
+        return 2
     adapters = build_adapters(LOCAL_BIN)
     selected = select_adapters(args.adapters, adapters)
     if not selected:
@@ -132,11 +136,20 @@ def load_cases(path: Path) -> list[Case]:
     if data.get("schema_version") != 1:
         raise ValueError(f"unsupported corpus schema_version in {path}")
 
+    raw_cases = data.get("cases")
+    if not isinstance(raw_cases, list) or not raw_cases:
+        raise ValueError(f"parity corpus must contain a non-empty cases array in {path}")
+
     cases = []
-    for raw in data["cases"]:
+    names = set()
+    for raw in raw_cases:
+        name = raw["name"]
+        if name in names:
+            raise ValueError(f"duplicate parity case name {name!r} in {path}")
+        names.add(name)
         cases.append(
             Case(
-                name=raw["name"],
+                name=name,
                 category=raw["category"],
                 source=raw["source"],
                 input=raw["input"],
