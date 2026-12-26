@@ -202,10 +202,9 @@ def run_case(adapter: Adapter, case: Case, warmups: int, iterations: int, timeou
             proc = subprocess.run(
                 adapter.command,
                 cwd=ROOT,
-                input=case.input,
+                input=case.input.encode("utf-8"),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                text=True,
                 timeout=timeout,
             )
         except subprocess.TimeoutExpired:
@@ -213,7 +212,8 @@ def run_case(adapter: Adapter, case: Case, warmups: int, iterations: int, timeou
 
         elapsed_ms = (time.perf_counter() - started) * 1000
         if proc.returncode != 0:
-            diagnostic = proc.stderr.strip() or proc.stdout.strip()
+            diagnostic = (proc.stderr.decode("utf-8", errors="replace").strip()
+                          or proc.stdout.decode("utf-8", errors="replace").strip())
             return empty_measurement(
                 adapter,
                 case,
@@ -224,8 +224,10 @@ def run_case(adapter: Adapter, case: Case, warmups: int, iterations: int, timeou
         try:
             # Validate syntax only. Numeric conversion adds host-specific limits
             # and Python accepts bare NaN/Infinity unless explicitly rejected.
-            json.loads(proc.stdout, parse_int=str, parse_float=str,
+            json.loads(proc.stdout.decode("utf-8"), parse_int=str, parse_float=str,
                        parse_constant=reject_non_json_constant)
+        except UnicodeDecodeError:
+            return empty_measurement(adapter, case, iterations, "error", "output is not valid UTF-8")
         except ValueError:
             return empty_measurement(adapter, case, iterations, "error", "output is not valid JSON")
         if index >= warmups:

@@ -26,7 +26,7 @@ class BenchmarkBuildTests(unittest.TestCase):
 
         def spawn(cmd, **kwargs):
             calls.append(cmd[0])
-            return SimpleNamespace(stdout="{}", stderr="", returncode=0)
+            return SimpleNamespace(stdout=b"{}", stderr=b"", returncode=0)
 
         out = io.StringIO()
         with patch.object(report.sys, "argv", argv), \
