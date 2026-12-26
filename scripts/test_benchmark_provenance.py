@@ -1,8 +1,10 @@
 """Check benchmark build selection and provenance without executing adapters."""
 
 import io
+import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -41,6 +43,31 @@ class BenchmarkBuildTests(unittest.TestCase):
                 patch.object(report.subprocess, "run", side_effect=spawn), redirect_stdout(out):
             self.assertEqual(report.main(), 0)
         return calls, out.getvalue()
+
+    def test_invalid_selection_preserves_previous_report_before_any_work(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "report.md"
+            output.write_text("previous measurements", encoding="utf-8")
+            for raw in ("", " , , ", "jsonrepair-rs,typo"):
+                argv = ["benchmark_report.py", "--adapters", raw, "--output", str(output)]
+                err = io.StringIO()
+                with self.subTest(raw=raw), patch.object(report.sys, "argv", argv), \
+                        patch.object(report, "build_cases") as cases, \
+                        patch.object(report, "build_local_cli") as build, redirect_stderr(err):
+                    with self.assertRaises(SystemExit) as failure:
+                        report.main()
+                    self.assertEqual(failure.exception.code, 2)
+                    self.assertIn("--adapters", err.getvalue())
+                    cases.assert_not_called()
+                    build.assert_not_called()
+                    self.assertEqual(output.read_text(encoding="utf-8"), "previous measurements")
+
+    def test_duplicate_adapters_run_once_in_first_seen_order(self):
+        calls, body = self.run_report(" llm-json, jsonrepair-rs, ,llm-json, jsonrepair-rs ")
+        self.assertEqual(calls, ["cargo", "synthetic-cli"])
+        self.assertEqual(body.count("| llm-json | demo |"), 1)
+        self.assertEqual(body.count("| jsonrepair-rs | demo |"), 1)
+        self.assertLess(body.index("| llm-json | demo |"), body.index("| jsonrepair-rs | demo |"))
 
     def test_whitespace_does_not_skip_build_or_reuse_old_binary(self):
         for prior in (True, False):

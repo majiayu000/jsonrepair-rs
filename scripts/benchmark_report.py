@@ -59,13 +59,13 @@ def main() -> int:
     cases = build_cases()
     rust_build = "not selected."
     local_bin = LOCAL_BIN
-    if "jsonrepair-rs" in adapter_names(args.adapters):
+    if "jsonrepair-rs" in args.adapters:
         if args.build_local:
             local_bin = build_local_cli(ROOT, release=True)
             rust_build = "`cargo build --release` completed for this run."
         else:
             rust_build = "`--no-build-local`; binary provenance not verified."
-    adapters = select_adapters(args.adapters, local_bin)
+    adapters = [ADAPTER_FACTORIES[name](local_bin) for name in args.adapters]
 
     measurements: list[Measurement] = []
     for adapter in adapters:
@@ -106,8 +106,9 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--adapters",
+        type=adapter_names,
         default="jsonrepair-rs,llm-json",
-        help="comma-separated adapters to run. Available: jsonrepair-rs, python-json-repair, llm-json",
+        help="comma-separated adapters to run. Available: " + ", ".join(ADAPTER_FACTORIES),
     )
     parser.add_argument("--iterations", type=int, default=30, help="measured iterations per adapter/case")
     parser.add_argument("--warmups", type=int, default=3, help="warmup iterations per adapter/case")
@@ -157,36 +158,36 @@ def build_cases() -> list[Case]:
     ]
 
 
+ADAPTER_FACTORIES = {
+    "jsonrepair-rs": lambda local_bin: Adapter(
+        name="jsonrepair-rs",
+        command=[str(local_bin)],
+        available=local_bin.exists(),
+        note=f"{local_bin} does not exist",
+    ),
+    "llm-json": lambda _: Adapter(
+        name="llm-json",
+        command=["llm_json"],
+        available=shutil.which("llm_json") is not None,
+        note="llm_json not found on PATH",
+    ),
+    "python-json-repair": lambda _: Adapter(
+        name="python-json-repair",
+        command=[sys.executable, "-m", "json_repair"],
+        available=importlib.util.find_spec("json_repair") is not None,
+        note="install with python3 -m pip install json-repair",
+    ),
+}
+
+
 def adapter_names(raw: str) -> list[str]:
-    return [name.strip() for name in raw.split(",") if name.strip()]
-
-
-def select_adapters(raw: str, local_bin: Path) -> list[Adapter]:
-    selected = adapter_names(raw)
-    known = {
-        "jsonrepair-rs": lambda: Adapter(
-            name="jsonrepair-rs",
-            command=[str(local_bin)],
-            available=local_bin.exists(),
-            note=f"{local_bin} does not exist",
-        ),
-        "llm-json": lambda: Adapter(
-            name="llm-json",
-            command=["llm_json"],
-            available=shutil.which("llm_json") is not None,
-            note="llm_json not found on PATH",
-        ),
-        "python-json-repair": lambda: Adapter(
-            name="python-json-repair",
-            command=[sys.executable, "-m", "json_repair"],
-            available=importlib.util.find_spec("json_repair") is not None,
-            note="install with python3 -m pip install json-repair",
-        ),
-    }
-    unknown = sorted(set(selected) - set(known))
+    names = list(dict.fromkeys(part.strip() for part in raw.split(",") if part.strip()))
+    if not names:
+        raise argparse.ArgumentTypeError("at least one adapter name is required")
+    unknown = sorted(set(names) - ADAPTER_FACTORIES.keys())
     if unknown:
-        raise ValueError(f"unknown adapter(s): {', '.join(unknown)}")
-    return [known[name]() for name in selected]
+        raise argparse.ArgumentTypeError(f"unknown adapter(s): {', '.join(unknown)}")
+    return names
 
 
 def reject_non_json_constant(token: str) -> None:
