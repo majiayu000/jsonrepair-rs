@@ -215,7 +215,9 @@ run_fresh_comparison() (
   # The caller captures verified rows in a command substitution, where Bash
   # normally clears errexit. Any staging or Cargo failure must still roll back.
   set -e
-  local previous bench file refresh_started=0
+  # Bash 3.2 unwinds function locals before the EXIT trap runs. Keep the
+  # rollback state in this subshell so the trap can still restore the files.
+  refresh_started=0
   mkdir -p -- "$criterion_dir"
   previous="$(mktemp -d "$criterion_dir/.opt-round.XXXXXXXX")"
   restore_previous() {
