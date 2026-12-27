@@ -27,13 +27,13 @@ class ComparisonCorpusTests(unittest.TestCase):
             "def repair_json(value): return value\n", encoding="utf-8"
         )
 
-    def run_report(self, cases):
+    def run_report(self, cases, *, env=None):
         self.corpus.write_text(json.dumps({"schema_version": 1, "cases": cases}), encoding="utf-8")
         self.output.write_text("previous report", encoding="utf-8")
         return subprocess.run(
             [sys.executable, str(self.script), "--adapters", "python-json-repair",
              "--no-build-local", "--fail-on-difference", "--output", str(self.output)],
-            cwd=self.root, env={**os.environ, "PYTHONPATH": str(self.root)},
+            cwd=self.root, env={**os.environ, "PYTHONPATH": str(self.root), **(env or {})},
             capture_output=True, text=True, timeout=15,
         )
 
@@ -87,3 +87,37 @@ class ComparisonCorpusTests(unittest.TestCase):
         report = self.output.read_text(encoding="utf-8")
         self.assertIn("| `mismatch` | `test` | `synthetic` | different", report)
         self.assertIn("| `match` | `test` | `synthetic` | exact |", report)
+
+    def test_python_adapter_uses_utf8_regardless_of_stdio_encoding(self):
+        # Reserialize instead of echoing bytes: a Latin-1 misdecode of UTF-8
+        # would otherwise round-trip unchanged and hide the wrong string value.
+        (self.root / "json_repair.py").write_text(
+            "import json\n"
+            "def repair_json(value): return json.dumps(json.loads(value), ensure_ascii=True)\n",
+            encoding="utf-8",
+        )
+        case = self.case("unicode-value", '"café"')
+        case["input"] = case["expected"]
+        for encoding in ("ascii", "latin-1"):
+            with self.subTest(encoding=encoding):
+                run = self.run_report([case], env={"PYTHONIOENCODING": encoding})
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertIn("| `python-json-repair` | 0 | 1 | 0 | 0 | 0 |",
+                              self.output.read_text(encoding="utf-8"))
+
+    def test_python_adapter_emits_utf8_for_unicode_results(self):
+        # ASCII input works in either environment. The repair result contains
+        # literal Unicode, which must still leave the adapter as UTF-8.
+        (self.root / "json_repair.py").write_text(
+            "import json\n"
+            "def repair_json(value): return json.dumps(json.loads(value), ensure_ascii=False)\n",
+            encoding="utf-8",
+        )
+        case = self.case("unicode-output", '"café"')
+        case["input"] = json.dumps("café", ensure_ascii=True)
+        for encoding in ("ascii", "latin-1"):
+            with self.subTest(encoding=encoding):
+                run = self.run_report([case], env={"PYTHONIOENCODING": encoding})
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertIn("| `python-json-repair` | 1 | 0 | 0 | 0 | 0 |",
+                              self.output.read_text(encoding="utf-8"))
