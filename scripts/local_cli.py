@@ -19,7 +19,7 @@ def build_executable(root: Path, kind: str, name: str, *, release: bool = False,
         command.append("--release")
     if locked:
         command.append("--locked")
-    build = subprocess.run(command, cwd=root, check=True, stdout=subprocess.PIPE, text=True)
+    build = subprocess.run(command, cwd=root, check=True, stdout=subprocess.PIPE, encoding="utf-8")
     for line in build.stdout.splitlines():
         if not line.startswith("{"):
             continue
