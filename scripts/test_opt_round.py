@@ -44,6 +44,7 @@ class OptimizationGateTests(unittest.TestCase):
                 print(json.dumps({"target_directory":
                     os.environ.get("FAKE_CARGO_TARGET", str(Path.cwd() / "target"))}))
             elif sys.argv[1] == "bench" and "--baseline" in sys.argv:
+                print("synthetic benchmark progress")
                 src = Path(os.environ["FAKE_ESTIMATES"])
                 count = src / "pass-count"
                 current = int(count.read_text()) + 1 if count.exists() else 1
@@ -160,6 +161,29 @@ class OptimizationGateTests(unittest.TestCase):
                 self.assertFalse(new.exists())
                 self.assertEqual(baseline.read_bytes(), b"old evidence\n")
                 self.assertEqual(list(active.glob(".opt-round.*")), [])
+
+    def test_invalid_complete_refresh_restores_the_previous_estimate_set(self):
+        # Cargo emits all seven files and exits successfully. The last one is
+        # present, but its interval is unusable; the whole pass must roll back.
+        active = self.root / "invalid complete pass"
+        previous = {}
+        for index, fixture in enumerate(self.estimates):
+            if index % 2 == 0:
+                saved = active / fixture.relative_to(self.fixtures)
+                saved.parent.mkdir(parents=True)
+                previous[saved] = (json.dumps(estimate(index / 100, -0.1, 0.1)) + "\n").encode()
+                saved.write_bytes(previous[saved])
+        self.estimates[-1].write_text(json.dumps(estimate(lower=1, upper=-1)), encoding="utf-8")
+
+        run = self.gate("--save-report", env={**self.env, "CRITERION_HOME": str(active)})
+        self.assertEqual(run.returncode, 3, (run.stdout, run.stderr))
+        self.assertIn("invalid Criterion change estimates", run.stderr)
+        self.assertIn("synthetic benchmark progress", run.stdout)
+        self.assertNotIn("gate     :", run.stdout)
+        self.assertEqual({p: p.read_bytes() for p in active.glob("*/change/estimates.json")},
+                         previous)
+        self.assertEqual(list(active.glob(".opt-round.*")), [])
+        self.assertEqual(list((self.root / ".omx/reports").glob("*.md")), [])
 
     def test_successful_refresh_keeps_all_new_estimates(self):
         active = self.root / "complete"

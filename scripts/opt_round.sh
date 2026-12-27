@@ -192,6 +192,9 @@ classify_change() {
 # Criterion reuses <bench>/change across comparisons. A successful command
 # that omits a case must not leave its previous estimate eligible to vote.
 run_fresh_comparison() (
+  # The caller captures verified rows in a command substitution, where Bash
+  # normally clears errexit. Any staging or Cargo failure must still roll back.
+  set -e
   local previous bench file refresh_started=0
   mkdir -p -- "$criterion_dir"
   previous="$(mktemp -d "$criterion_dir/.opt-round.XXXXXXXX")"
@@ -229,11 +232,22 @@ run_fresh_comparison() (
   done
 
   refresh_started=1
-  cargo bench --bench benchmark -- --baseline "$SERIES_BASELINE"
+  cargo bench --bench benchmark -- --baseline "$SERIES_BASELINE" >&3
   for bench in "${BENCH_NAMES[@]}"; do
     file="$criterion_dir/$bench/change/estimates.json"
     if [[ ! -f "$file" ]]; then
       echo "Error: missing current Criterion change estimates: $file" >&2
+      exit 3
+    fi
+    # Validate while the previous set can still be restored. Emit one row per
+    # benchmark so the vote uses the same values without reopening the files.
+    if ! jq -ers '
+      select(length == 1) | .[0].mean
+      | [.point_estimate, .confidence_interval.lower_bound, .confidence_interval.upper_bound]
+      | select(all(.[]; type == "number" and isfinite) and .[1] <= .[2])
+      | @tsv
+    ' "$file"; then
+      echo "Error: invalid Criterion change estimates: $file" >&2
       exit 3
     fi
   done
@@ -247,24 +261,13 @@ run_bench_pass() {
   local run_rows=()
 
   echo "[opt-round] Running $SERIES_NAME pass $run_number against baseline: $SERIES_BASELINE"
-  run_fresh_comparison
+  local validated
+  # Preserve Cargo's normal stdout on fd 3; capture only validated TSV rows.
+  { validated="$(run_fresh_comparison)"; } 3>&1
 
   for idx in "${!BENCH_NAMES[@]}"; do
     bench="${BENCH_NAMES[$idx]}"
-    estimates="$criterion_dir/$bench/change/estimates.json"
-
-    # jq -r prints "null" for missing fields, which awk can treat as data.
-    # Read a single estimate document and reject unusable values before voting.
-    if ! values="$(jq -ers '
-      select(length == 1) | .[0].mean
-      | [.point_estimate, .confidence_interval.lower_bound, .confidence_interval.upper_bound]
-      | select(all(.[]; type == "number" and isfinite) and .[1] <= .[2])
-      | @tsv
-    ' "$estimates")"; then
-      echo "Error: invalid Criterion change estimates: $estimates" >&2
-      exit 3
-    fi
-    IFS=$'\t' read -r point lower upper <<< "$values"
+    IFS=$'\t' read -r point lower upper
     classification="$(classify_change "$lower" "$upper")"
 
     case "$classification" in
@@ -288,7 +291,7 @@ run_bench_pass() {
     bench_last_point_pct[$idx]="$point_pct"
     bench_last_ci_pct[$idx]="[$lo_pct, $hi_pct]"
     run_rows+=("| $bench | $classification | $point_pct | [$lo_pct, $hi_pct] |")
-  done
+  done <<< "$validated"
 
   run_report_sections+=("### $SERIES_NAME Pass $run_number")
   run_report_sections+=("")
