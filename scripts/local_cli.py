@@ -1,7 +1,14 @@
 """Locate executables reported by Cargo instead of guessing their target directory."""
 import json
 import subprocess
+import sys
 from pathlib import Path
+
+
+def prebuilt_local_cli(root: Path, *, release: bool = False) -> Path:
+    """Default Cargo target path when the report was asked not to build."""
+    name = "jsonrepair.exe" if sys.platform == "win32" else "jsonrepair"
+    return root / "target" / ("release" if release else "debug") / name
 
 
 def build_executable(root: Path, kind: str, name: str, *, release: bool = False,

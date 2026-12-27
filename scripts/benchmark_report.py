@@ -17,12 +17,12 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from local_cli import build_local_cli
+from local_cli import build_local_cli, prebuilt_local_cli
 from report_args import TIMEOUT_RANGE, timeout_seconds
 
 
 ROOT = Path(__file__).resolve().parents[1]
-LOCAL_BIN = ROOT / "target" / "release" / "jsonrepair"
+LOCAL_BIN = prebuilt_local_cli(ROOT, release=True)
 
 
 @dataclass(frozen=True)

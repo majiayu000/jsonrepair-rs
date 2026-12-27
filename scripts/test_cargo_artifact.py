@@ -73,6 +73,37 @@ fi
         self.assertEqual(run.returncode, 0, (run.stdout, run.stderr))
         self.assertIn("| `jsonrepair-rs` | 1 | 0 | 0 | 0 | 0 |", run.stdout)
 
+    def test_no_build_uses_windows_exe_for_both_profiles(self):
+        # Use runnable synthetic .exe files on POSIX. Simulate only the Windows
+        # platform selection while loading each CLI, then run it on the host.
+        for profile in ("debug", "release"):
+            local = self.root / "target" / profile / "jsonrepair"
+            local.rename(local.with_suffix(".exe"))
+            self.executable(local.with_suffix(".exe"), "printf '{}'")
+        bootstrap = (
+            "import os, runpy, sys\n"
+            "from unittest.mock import patch\n"
+            "script = sys.argv.pop(1)\n"
+            "sys.path.insert(0, os.path.dirname(script))\n"
+            "runpy.run_path(script)  # Import host dependencies before selecting a filename.\n"
+            "with patch.object(sys, 'platform', 'win32'):\n"
+            "    main = runpy.run_path(script)['main']\n"
+            "raise SystemExit(main())\n"
+        )
+        for script, options, row, count in (
+            ("benchmark_report.py", ["--warmups", "0", "--iterations", "1"], "| ok |", 7),
+            ("compare_competitors.py", ["--fail-on-difference"],
+             "| `jsonrepair-rs` | 1 | 0 | 0 | 0 | 0 |", 1),
+        ):
+            with self.subTest(script=script):
+                run = subprocess.run(
+                    [sys.executable, "-c", bootstrap, str(self.scripts / script),
+                     "--adapters", "jsonrepair-rs", "--no-build-local", *options],
+                    env=self.env, capture_output=True, text=True, timeout=20,
+                )
+                self.assertEqual(run.returncode, 0, (run.stdout, run.stderr))
+                self.assertEqual(run.stdout.count(row), count, run.stdout)
+
     def test_missing_artifact_fails_instead_of_reusing_the_old_binary(self):
         self.env["MISSING_CLI"] = "1"
         for script in ("benchmark_report.py", "compare_competitors.py"):
