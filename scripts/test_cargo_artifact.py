@@ -44,7 +44,7 @@ for arg in "$@"; do
     esac
 done
 if [ "$json" = yes ]; then
-    echo '{"reason":"compiler-artifact","target":{"kind":["lib"],"name":"jsonrepair"},"executable":null}'
+    echo '{"reason":"compiler-artifact","target":{"kind":["lib"],"name":"jsonrepair","src_path":"/café/src/lib.rs"},"executable":null}'
     if [ -z "${MISSING_CLI:-}" ]; then
         printf '{"reason":"compiler-artifact","target":{"kind":["bin"],"name":"jsonrepair"},"executable":"%s/%s/jsonrepair"}\\n' "$CARGO_TARGET_DIR" "$profile"
     fi
@@ -72,6 +72,18 @@ fi
         run = self.run_cli("compare_competitors.py", "--fail-on-difference")
         self.assertEqual(run.returncode, 0, (run.stdout, run.stderr))
         self.assertIn("| `jsonrepair-rs` | 1 | 0 | 0 | 0 | 0 |", run.stdout)
+
+    def test_cargo_json_is_utf8_even_in_the_c_locale(self):
+        self.env.update(LC_ALL="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
+        for script, options, row, count in (
+            ("benchmark_report.py", ["--warmups", "0", "--iterations", "1"], "| ok |", 7),
+            ("compare_competitors.py", ["--fail-on-difference"],
+             "| `jsonrepair-rs` | 1 | 0 | 0 | 0 | 0 |", 1),
+        ):
+            with self.subTest(script=script):
+                run = self.run_cli(script, *options)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout.count(row), count, run.stdout)
 
     def test_no_build_uses_windows_exe_for_both_profiles(self):
         # Use runnable synthetic .exe files on POSIX. Simulate only the Windows
