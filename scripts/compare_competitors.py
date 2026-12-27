@@ -204,7 +204,8 @@ def build_adapters(local_bin: Path) -> dict[str, Adapter]:
                 (
                     "import sys; "
                     "from json_repair import repair_json; "
-                    "sys.stdout.write(repair_json(sys.stdin.read()))"
+                    "value = sys.stdin.buffer.read().decode('utf-8'); "
+                    "sys.stdout.buffer.write(repair_json(value).encode('utf-8'))"
                 ),
             ],
             version=lambda: python_package_version(python),
