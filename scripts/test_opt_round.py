@@ -202,6 +202,23 @@ class OptimizationGateTests(unittest.TestCase):
         self.assertEqual(len(reports), 1)
         self.assertIn("- Gate: **PASS**", reports[0].read_text(encoding="utf-8"))
 
+    def test_same_second_reports_preserve_each_verdict(self):
+        # Separate Criterion directories are supported. Their reports still
+        # share one output directory and timestamps have one-second precision.
+        date = self.root / "bin/date"
+        date.write_text("#!/bin/sh\necho 20261226-120000\n", encoding="utf-8")
+        date.chmod(0o755)
+        reports = []
+        for name, options, code in (("first", (), 0), ("second", ("--require-all-improved",), 2)):
+            run = self.gate("--save-report", *options,
+                            env={**self.env, "CRITERION_HOME": str(self.root / name)})
+            self.assertEqual(run.returncode, code, (run.stdout, run.stderr))
+            line = next(line for line in run.stdout.splitlines() if "Report written: " in line)
+            reports.append(Path(line.split("Report written: ", 1)[1]))
+        self.assertNotEqual(*reports)
+        for path, verdict in zip(reports, ("PASS", "FAIL")):
+            self.assertIn(f"- Gate: **{verdict}**", path.read_text(encoding="utf-8"))
+
     def test_invalid_epsilon_stops_before_benchmark_or_verdict(self):
         # These intervals are all regressions. A nonnumeric epsilon must not
         # silently turn them into a passing report through awk coercion.
