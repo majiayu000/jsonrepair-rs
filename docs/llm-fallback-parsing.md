@@ -81,30 +81,30 @@ struct Profile {
 }
 
 fn parse_profile(input: &str) -> Result<Profile, Box<dyn std::error::Error>> {
-    match serde_json::from_str::<Profile>(input) {
-        Ok(profile) => Ok(profile),
-        Err(strict_error) => {
-            let profile: Profile = jsonrepair_parse(input).map_err(|repair_error| {
-                eprintln!("strict JSON parse failed before repair: {strict_error}");
-                repair_error
-            })?;
+    let profile = match serde_json::from_str::<Profile>(input) {
+        Ok(profile) => profile,
+        Err(strict_error) => jsonrepair_parse(input).map_err(|repair_error| {
+            eprintln!("strict JSON parse failed before repair: {strict_error}");
+            repair_error
+        })?,
+    };
 
-            if profile.name.trim().is_empty() {
-                return Err("profile name must not be empty".into());
-            }
-            if profile.skills.is_empty() {
-                return Err("profile must include at least one skill".into());
-            }
-
-            Ok(profile)
-        }
+    if profile.name.trim().is_empty() {
+        return Err("profile name must not be empty".into());
     }
+    if profile.skills.is_empty() {
+        return Err("profile must include at least one skill".into());
+    }
+
+    Ok(profile)
 }
 ```
 
 The typed parse step is useful because `serde` rejects missing fields and type
-mismatches according to the struct definition. Application-specific checks still
-belong in your code.
+mismatches according to the struct definition. Apply application-specific
+checks after either parsing path succeeds, as shown above. A blank `name` or an
+empty `skills` array must fail these business rules whether the object was
+valid JSON originally or needed repair.
 
 ## Strict Mode
 
