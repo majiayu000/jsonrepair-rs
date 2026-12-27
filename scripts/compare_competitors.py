@@ -14,13 +14,13 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Callable
 
-from local_cli import build_local_cli
+from local_cli import build_local_cli, prebuilt_local_cli
 from report_args import TIMEOUT_RANGE, timeout_seconds
 
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS_PATH = ROOT / "tests" / "fixtures" / "parity_cases.json"
-LOCAL_BIN = ROOT / "target" / "debug" / "jsonrepair"
+LOCAL_BIN = prebuilt_local_cli(ROOT)
 TARGET_FIELD = "ex" + "pected"
 IMPORT_PROBE_TIMEOUT = 20
 
