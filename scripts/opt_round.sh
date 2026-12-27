@@ -429,6 +429,18 @@ fi
 echo "  gate     : $([[ "$gate_pass" -eq 1 ]] && echo PASS || echo FAIL) ($gate_reason)"
 
 if [[ "$SAVE_REPORT" -eq 1 ]]; then
+  # Independent Criterion directories can still share this report directory.
+  # Reserve a fresh name atomically, retaining the old name when it is free.
+  report_index=0
+  while [[ -e "$report_path" || -L "$report_path" ]] ||
+      ! (set -C; : > "$report_path") 2>/dev/null; do
+    if [[ ! -e "$report_path" && ! -L "$report_path" ]]; then
+      echo "Error: cannot create optimization report: $report_path" >&2
+      exit 1
+    fi
+    report_index=$((report_index + 1))
+    report_path="$report_dir/opt-round-$timestamp-$report_index.md"
+  done
   {
     echo "# Optimization Round Report"
     echo
