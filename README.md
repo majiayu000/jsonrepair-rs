@@ -468,6 +468,13 @@ Reports are written to `.omx/reports/opt-round-<timestamp>.md` by default. If
 the benchmark environment is too noisy to trust, the script exits inconclusive
 instead of reporting a false regression.
 
+Two optimization gates cannot share an active Criterion directory: the second
+exits with code 4 before benchmarking. Use separate `CRITERION_HOME` directories
+(each with its own baseline) to run gates in parallel. Other direct Criterion
+commands must also use a different directory while a gate is running. If a
+killed gate leaves `.opt-round.lock`, remove that empty directory only after
+confirming that the gate and its benchmark processes have stopped.
+
 ## Release Status
 
 Check [crates.io](https://crates.io/crates/jsonrepair-rs) for the latest
