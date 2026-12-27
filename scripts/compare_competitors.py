@@ -138,7 +138,10 @@ def reject_constant(token: str) -> None:
 
 def load_cases(path: Path) -> list[Case]:
     data = json.loads(path.read_text(encoding="utf-8"))
-    if data.get("schema_version") != 1:
+    if not isinstance(data, dict):
+        raise ValueError(f"parity corpus must be an object in {path}")
+    version = data.get("schema_version")
+    if type(version) is not int or version != 1:
         raise ValueError(f"unsupported corpus schema_version in {path}")
 
     raw_cases = data.get("cases")
@@ -147,7 +150,12 @@ def load_cases(path: Path) -> list[Case]:
 
     cases = []
     names = set()
-    for raw in raw_cases:
+    for index, raw in enumerate(raw_cases, 1):
+        if not isinstance(raw, dict):
+            raise ValueError(f"parity case #{index} must be an object in {path}")
+        for field in ("name", "category", "source", "input"):
+            if not isinstance(raw.get(field), str):
+                raise ValueError(f"parity case #{index} requires a string field {field!r} in {path}")
         name = raw["name"]
         if name in names:
             raise ValueError(f"duplicate parity case name {name!r} in {path}")

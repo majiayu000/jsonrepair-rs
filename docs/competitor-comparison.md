@@ -51,8 +51,10 @@ pinned and installed by the workflow.
 ## Adding Cases
 
 Add new cases to `tests/fixtures/parity_cases.json` first. The corpus must contain
-at least one case, and each case name must be unique. An empty corpus or a
-repeated name exits with code 2 before writing the report. Keep the target
+at least one case, and each case name must be unique. Each case must be an object
+with string fields for its name, category, source, input and expected JSON. A
+malformed required field, empty corpus or duplicate name is reported with exit
+code 2 before adapters run or the report is written. Keep the target
 fixture value as the `jsonrepair-rs` output. If a divergence is intentional, set the
 case's `divergence` object with a short `name` and `reason`; the Rust fixture
 test validates that metadata.

@@ -1,4 +1,5 @@
 """Exercise parity-corpus validation through the report CLI, without Cargo or pip."""
+import io
 import json
 import os
 import shutil
@@ -6,7 +7,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
+from unittest.mock import patch
+
+import compare_competitors as report
 
 
 class ComparisonCorpusTests(unittest.TestCase):
@@ -121,3 +126,32 @@ class ComparisonCorpusTests(unittest.TestCase):
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertIn("| `python-json-repair` | 1 | 0 | 0 | 0 | 0 |",
                               self.output.read_text(encoding="utf-8"))
+
+
+class CorpusShapeTests(unittest.TestCase):
+    def test_invalid_shapes_fail_before_adapter_setup_or_report_writes(self):
+        case = ComparisonCorpusTests.case("fixture", "{}")
+        documents = [
+            ([], "corpus must be an object"),
+            ({"schema_version": True, "cases": [case]}, "unsupported corpus schema_version"),
+            ({"schema_version": 1.0, "cases": [case]}, "unsupported corpus schema_version"),
+            ({"schema_version": 1, "cases": [case, None]}, "case #2 must be an object"),
+        ]
+        for field in ("name", "category", "source", "input"):
+            missing = {k: v for k, v in case.items() if k != field}
+            for invalid in (missing, {**case, field: []}, {**case, field: 5}):
+                documents.append(({"schema_version": 1, "cases": [invalid]},
+                                  f"case #1 requires a string field {field!r}"))
+
+        for document, diagnostic in documents:
+            err = io.StringIO()
+            with self.subTest(document=document), \
+                    patch("sys.argv", ["compare_competitors.py", "--fail-on-difference",
+                                       "--output", "fixture-report.md"]), \
+                    patch.object(Path, "read_text", return_value=json.dumps(document)), \
+                    patch.object(report, "build_adapters") as setup, \
+                    patch.object(Path, "write_text") as write, redirect_stderr(err):
+                self.assertEqual(report.main(), 2)
+                self.assertIn(diagnostic, err.getvalue())
+                setup.assert_not_called()
+                write.assert_not_called()
