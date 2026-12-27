@@ -1,4 +1,5 @@
 """Run the optimization gate against synthetic Criterion artifacts without Rust."""
+from contextlib import contextmanager
 import json
 import os
 import shutil
@@ -6,6 +7,7 @@ import subprocess
 import sys
 import textwrap
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -118,6 +120,69 @@ class OptimizationGateTests(unittest.TestCase):
                 self.assertIn("valid_small/change/estimates.json", run.stderr)
                 self.assertNotIn("gate     :", run.stdout)
                 self.assertEqual(stale.read_text(encoding="utf-8"), data)
+
+    @contextmanager
+    def paused_gate(self, env):
+        # Pause the benchmark after the gate has staged its Criterion directory.
+        slow_bin = self.root / "paused-bin"
+        slow_bin.mkdir()
+        cargo = slow_bin / "cargo"
+        cargo.write_text(
+            '#!/bin/sh\n: > "$STARTED"\n'
+            'while [ ! -f "$RELEASE" ]; do sleep 0.05; done\n'
+            'exec "$REAL_CARGO" "$@"\n', encoding="utf-8",
+        )
+        cargo.chmod(0o755)
+        started, release = self.root / "started", self.root / "release"
+        paused = {**env, "PATH": str(slow_bin) + os.pathsep + env["PATH"],
+                  "REAL_CARGO": str(self.root / "bin/cargo"),
+                  "STARTED": str(started), "RELEASE": str(release)}
+        with subprocess.Popen(
+            ["bash", str(self.script), "--baseline", "fixture", "--skip-checks", "--no-save-report"],
+            env=paused, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        ) as owner:
+            try:
+                deadline = time.monotonic() + 5
+                while not started.exists() and owner.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                self.assertTrue(started.exists(), "first comparison never reached Cargo")
+                yield owner, release
+            finally:
+                release.touch()
+                owner.communicate(timeout=15)
+
+    def test_overlapping_gates_cannot_supply_each_others_missing_estimates(self):
+        # Without exclusion, a second run leaves a valid_small row behind and
+        # the incomplete producer incorrectly passes using the other run's data.
+        shared = {**self.env, "CRITERION_HOME": str(self.root / "shared criterion")}
+        partial = self.root / "incomplete fixtures"
+        shutil.copytree(self.fixtures, partial)
+        (partial / "valid_small/change/estimates.json").unlink()
+        with self.paused_gate({**shared, "FAKE_ESTIMATES": str(partial)}) as (first, release):
+            overlap = self.gate(env=shared)
+            independent = self.gate(env={**self.env, "CRITERION_HOME": str(self.root / "other")})
+            release.touch()
+            stdout, stderr = first.communicate(timeout=15)
+        self.assertEqual((overlap.returncode, first.returncode), (4, 3),
+                         (overlap.stdout, overlap.stderr, stdout, stderr))
+        self.assertIn("in use", overlap.stderr)
+        self.assertNotIn("gate     :", overlap.stdout)
+        self.assertIn("valid_small/change/estimates.json", stderr)
+        self.assertEqual(independent.returncode, 0, (independent.stdout, independent.stderr))
+        retry = self.gate(env=shared)
+        self.assertEqual(retry.returncode, 0, (retry.stdout, retry.stderr))
+
+    @unittest.skipUnless(os.name == "posix", "requires POSIX process signals")
+    def test_terminating_only_gate_process_preserves_reservation_until_benchmark_stops(self):
+        shared = {**self.env, "CRITERION_HOME": str(self.root / "criterion")}
+        with self.paused_gate(shared) as (owner, release):
+            owner.terminate()
+            overlap = self.gate(env=shared)
+            release.touch()
+            owner.communicate(timeout=15)
+        self.assertEqual(overlap.returncode, 4, (overlap.stdout, overlap.stderr))
+        self.assertEqual(owner.returncode, 143)
+        self.assertEqual(self.gate(env=shared).returncode, 0)
 
     def test_failed_benchmark_keeps_previous_estimates_and_named_baseline(self):
         active = self.root / "previous run"

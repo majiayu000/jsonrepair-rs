@@ -31,7 +31,7 @@ Exit codes:
   0  Gate passed
   2  Gate failed (regression or not all improved in strict mode)
   3  Missing or invalid benchmark artifacts
-  4  Benchmark environment unstable; result inconclusive
+  4  Benchmark environment unstable or already in use; result inconclusive
 EOF
 }
 
@@ -133,6 +133,26 @@ BENCH_NAMES=(
   string_escapes_200
 )
 
+# Criterion writes every comparison into the same <bench>/change paths.
+# Hold one reservation across staging, all reruns, the control and rollback.
+# mkdir is atomic and also works on macOS without a flock utility.
+gate_lock="$criterion_dir/.opt-round.lock"
+mkdir -p -- "$criterion_dir"
+if ! mkdir -- "$gate_lock" 2>/dev/null; then
+  if [[ -d "$gate_lock" ]]; then
+    echo "Error: Criterion directory is in use: $criterion_dir (lock: $gate_lock)" >&2
+    exit 4
+  fi
+  echo "Error: cannot reserve Criterion directory: $criterion_dir" >&2
+  exit 3
+fi
+trap 'rmdir -- "$gate_lock"' EXIT
+# Bash defers trapped signals until a foreground command finishes. Without
+# these handlers, TERM to the gate alone can drop the lock while Cargo runs.
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 if [[ "$SKIP_CHECKS" -eq 0 ]]; then
   echo "[opt-round] Running fmt/check/clippy/test..."
   cargo fmt
@@ -195,7 +215,9 @@ run_fresh_comparison() (
   # The caller captures verified rows in a command substitution, where Bash
   # normally clears errexit. Any staging or Cargo failure must still roll back.
   set -e
-  local previous bench file refresh_started=0
+  # Bash 3.2 unwinds function locals before the EXIT trap runs. Keep the
+  # rollback state in this subshell so the trap can still restore the files.
+  refresh_started=0
   mkdir -p -- "$criterion_dir"
   previous="$(mktemp -d "$criterion_dir/.opt-round.XXXXXXXX")"
   restore_previous() {
