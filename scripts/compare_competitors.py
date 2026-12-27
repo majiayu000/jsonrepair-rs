@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CORPUS_PATH = ROOT / "tests" / "fixtures" / "parity_cases.json"
 LOCAL_BIN = ROOT / "target" / "debug" / "jsonrepair"
 TARGET_FIELD = "ex" + "pected"
+IMPORT_PROBE_TIMEOUT = 20
 
 
 @dataclass(frozen=True)
@@ -237,13 +238,17 @@ def command_exists(command: str) -> tuple[bool, str]:
 
 def python_package_available(python: str, package: str) -> tuple[bool, str]:
     code = f"import {package}"
-    proc = subprocess.run(
-        [python, "-c", code],
-        cwd=ROOT,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
+    # Importability depends only on the exit status. An optional package can
+    # emit arbitrary diagnostics or stall while loading its dependencies.
+    try:
+        proc = subprocess.run(
+            [python, "-c", code], cwd=ROOT, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, timeout=IMPORT_PROBE_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        return False, f"Python package {package} import timed out after {IMPORT_PROBE_TIMEOUT:g}s"
+    except OSError as err:
+        return False, f"could not start Python package probe: {err}"
     if proc.returncode == 0:
         return True, ""
     return False, f"Python package {package} is not importable"
