@@ -70,7 +70,7 @@ pub fn is_delimiter(c: char) -> bool {
 /// Numeric parsing still uses ASCII digits only.
 #[inline]
 pub fn is_start_of_value(c: char) -> bool {
-    is_quote(c) || matches!(c, '[' | '{' | '-' | '+' | '.' | '_') || c.is_alphanumeric()
+    is_quote(c) || matches!(c, '[' | '{' | '-' | '+' | '.' | '_' | '$') || c.is_alphanumeric()
 }
 
 /// Keep non-ASCII path and query text together, including combining marks.
