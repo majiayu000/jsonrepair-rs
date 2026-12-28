@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.2.10 - Unreleased
+
+Release notes are in [docs/releases/v0.2.10.md](docs/releases/v0.2.10.md).
+
+### Fixed
+
+- Preserve the original array structure when repairing redundant leading,
+  internal, or trailing comma separators ([#160]).
+- Preserve a repaired root object or array when a terminal untagged Markdown
+  closing fence follows redundant root closing brackets ([#172]).
+
+### Maintenance
+
+- Harden benchmark and parity-report validation, adapter availability and
+  timeout handling, Cargo artifact selection, and estimate/report provenance.
+  See the release notes for the tooling changes since 0.2.9.
+
+### Compatibility
+
+- No public API, dependency requirement, or feature flag changes. The core
+  library and CLI retain Rust 1.70 support. These fixes intentionally change
+  repair output for some malformed inputs; strict mode remains available.
+
+[#160]: https://github.com/majiayu000/jsonrepair-rs/pull/160
+[#172]: https://github.com/majiayu000/jsonrepair-rs/pull/172
+
 ## 0.2.9 - 2026-12-23
 
 Release notes are in [`docs/releases/v0.2.9.md`](docs/releases/v0.2.9.md).
