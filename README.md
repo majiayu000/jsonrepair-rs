@@ -9,12 +9,11 @@
 
 Repair malformed JSON-like text and return valid JSON text.
 
-The prepared **0.2.10** release candidate preserves arrays with redundant
-comma separators and repairs a
+**0.2.10** preserves arrays with redundant comma separators and repairs a
 terminal Markdown fence after surplus root closing brackets. See the
 [0.2.10 release notes](docs/releases/v0.2.10.md) for the fixes and compatibility
-details. At preparation time, 0.2.9 remains the latest published release;
-check [crates.io](https://crates.io/crates/jsonrepair-rs) for availability.
+details. Check [crates.io](https://crates.io/crates/jsonrepair-rs) for
+availability.
 
 `jsonrepair-rs` is a Rust-native repair library for applications that receive
 structured JSON from LLMs, copied JavaScript/Python/MongoDB snippets, markdown
@@ -72,7 +71,7 @@ verified call sites, synthetic regression coverage, and content-policy limits.
 cargo add jsonrepair-rs
 ```
 
-Or add the version in this checkout manually once it is published:
+Or pin this version manually:
 
 ```toml
 [dependencies]

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.10 - Unreleased
+## 0.2.10 - 2026-12-28
 
 Release notes are in [docs/releases/v0.2.10.md](docs/releases/v0.2.10.md).
 
