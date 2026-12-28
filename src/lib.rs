@@ -438,9 +438,13 @@ fn correct_value_with_schema(value: &mut serde_json::Value, schema: &serde_json:
 
 #[cfg(feature = "serde")]
 fn numeric_string_round_trips(text: &str, number: &serde_json::Number) -> bool {
-    // Only arbitrary_precision can store u128::MAX. In that mode, compare the
-    // retained decimal directly, since as_f64() may round an exact Number.
-    if serde_json::Number::from_u128(u128::MAX).is_some() {
+    // Only arbitrary_precision can store u128::MAX. The dependency's
+    // unified feature set is fixed for the process; probe once rather than
+    // allocating the sentinel's decimal representation for every conversion.
+    static ARBITRARY_PRECISION: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ARBITRARY_PRECISION.get_or_init(|| serde_json::Number::from_u128(u128::MAX).is_some()) {
+        // Compare the retained decimal directly, since as_f64() may round
+        // an exact Number.
         // Parsing can lowercase E and insert an exponent's optional + sign.
         // Compare those spellings without imposing a bound on the exponent.
         let decimal_spelling = |text: &str| text.replace('E', "e").replace("e+", "e");
