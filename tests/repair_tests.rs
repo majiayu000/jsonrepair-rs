@@ -901,6 +901,16 @@ fn ndjson_two_objects() {
 }
 
 #[test]
+fn dollar_labels_follow_repaired_value_boundaries() {
+    ok("{}\n$ref", "[\n{},\n\"$ref\"\n]");
+    ok("{},$schema", "[\n{},\"$schema\"\n]");
+    ok("{\"key\"\n$ref}", "{\"key\":\n\"$ref\"}");
+    ok("callback(1,2\n$ref", "[\n[1,2],\n\"$ref\"\n]");
+    ok("$ref", r#""$ref""#);
+    err("{} $ref");
+}
+
+#[test]
 fn completed_roots_accept_bare_cr_without_losing_layout() {
     for end in ["\r", "\n", "\r\n"] {
         let input = format!("{{\"键\":1}} \t{end}  {{\"b\":2}}");
