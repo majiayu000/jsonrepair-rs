@@ -438,9 +438,13 @@ fn correct_value_with_schema(value: &mut serde_json::Value, schema: &serde_json:
 
 #[cfg(feature = "serde")]
 fn numeric_string_round_trips(text: &str, number: &serde_json::Number) -> bool {
-    // Only arbitrary_precision can store u128::MAX. In that mode, compare the
-    // retained decimal directly, since as_f64() may round an exact Number.
-    if serde_json::Number::from_u128(u128::MAX).is_some() {
+    // Only arbitrary_precision can store u128::MAX. The dependency's
+    // unified feature set is fixed for the process; probe once rather than
+    // allocating the sentinel's decimal representation for every conversion.
+    static ARBITRARY_PRECISION: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ARBITRARY_PRECISION.get_or_init(|| serde_json::Number::from_u128(u128::MAX).is_some()) {
+        // Compare the retained decimal directly, since as_f64() may round
+        // an exact Number.
         // Parsing can lowercase E and insert an exponent's optional + sign.
         // Compare those spellings without imposing a bound on the exponent.
         let decimal_spelling = |text: &str| text.replace('E', "e").replace("e+", "e");
@@ -448,11 +452,33 @@ fn numeric_string_round_trips(text: &str, number: &serde_json::Number) -> bool {
     }
     // The shortest float representation can hide rounding of large integers.
     // Render integral floats in full; ordinary fractions use JSON's decimal form.
-    let rendered = match number.as_f64() {
-        Some(value) if value.fract() == 0.0 => format!("{value:.0}"),
-        _ => number.to_string(),
+    // Finite integral f64 values need at most 309 digits plus a sign.
+    // Format ordinary numbers into stack storage and keep the former
+    // allocation fallback if a future display implementation exceeds it.
+    use std::io::Write as _;
+    let mut buffer = [0u8; 320];
+    let capacity = buffer.len();
+    let mut remaining = buffer.as_mut_slice();
+    let result = match number.as_f64() {
+        Some(value) if value.fract() == 0.0 => write!(&mut remaining, "{value:.0}"),
+        _ => write!(&mut remaining, "{number}"),
     };
-    match (normalized_decimal(text), normalized_decimal(&rendered)) {
+    let written = capacity - remaining.len();
+    let fallback;
+    let rendered = if result.is_ok() {
+        std::str::from_utf8(&buffer[..written]).expect("number display is ASCII")
+    } else {
+        fallback = match number.as_f64() {
+            Some(value) if value.fract() == 0.0 => format!("{value:.0}"),
+            _ => number.to_string(),
+        };
+        &fallback
+    };
+    // Identical finite number spellings cannot differ after normalization.
+    if text == rendered {
+        return true;
+    }
+    match (normalized_decimal(text), normalized_decimal(rendered)) {
         (Some(original), Some(converted)) => original == converted,
         _ => false,
     }

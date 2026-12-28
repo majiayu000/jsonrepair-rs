@@ -22,7 +22,7 @@ impl JsonRepairer {
             ));
         }
 
-        let closed_fence = self.parse_markdown_wrapped_close();
+        let mut closed_fence = self.parse_markdown_wrapped_close();
 
         let processed_comma = self.parse_char(',');
         if processed_comma {
@@ -36,13 +36,13 @@ impl JsonRepairer {
                     .peek_at(self.pos + 3)
                     .is_some_and(chars::is_identifier_char)
             {
-                self.parse_markdown_wrapped_close();
+                closed_fence = self.parse_markdown_wrapped_close();
             }
         }
 
-        if self.peek().is_some_and(chars::is_start_of_value)
-            && self.output_ends_with_comma_or_newline()
-        {
+        let processed_ndjson = self.peek().is_some_and(chars::is_start_of_value)
+            && self.output_ends_with_comma_or_newline();
+        if processed_ndjson {
             // Newline/comma delimited JSON on root level.
             if !processed_comma {
                 self.insert_before_last_whitespace(",");
@@ -54,9 +54,24 @@ impl JsonRepairer {
         }
 
         // Repair redundant closing brackets at the root level.
+        let surplus_start = self.pos;
         while matches!(self.peek(), Some('}') | Some(']')) {
             self.pos += 1;
             self.parse_whitespace_and_comments();
+        }
+
+        // A terminal closing fence may follow surplus root closers. Only
+        // consume an exact untagged fence here, not an opener or trailing text.
+        if !self.options.is_strict()
+            && !closed_fence
+            && !processed_ndjson
+            && self.pos > surplus_start
+            && self.matches_at(self.pos, "```")
+            && self.chars[self.pos + 3..].iter().all(|&ch| {
+                matches!(ch, ' ' | '\t' | '\r' | '\n') || chars::is_special_whitespace(ch)
+            })
+        {
+            self.parse_markdown_wrapped_close();
         }
 
         // Optional trailing semicolons.

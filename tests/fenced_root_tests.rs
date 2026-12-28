@@ -31,3 +31,85 @@ fn strict_mode_still_rejects_fenced_trailing_commas() {
     let error = jsonrepair_with_options("```json\n{},\n```", RepairOptions::strict()).unwrap_err();
     assert_eq!(error.kind, JsonRepairErrorKind::StrictModeViolation);
 }
+
+#[test]
+fn redundant_root_closers_before_a_terminal_fence() {
+    use jsonrepair_rs::jsonrepair_reader_to_writer;
+
+    for (input, expected) in [
+        ("```json\n[{\"a\":1}\n}\n]\n```", "\n[{\"a\":1}]\n\n\n"),
+        ("```json\n{\"a\":1}\n}\n```", "\n{\"a\":1}\n\n"),
+        ("[{\"a\":1}\n}\n]\n```", "[{\"a\":1}]\n\n\n"),
+        ("```json\n[1]\n}\n```", "\n[1]\n\n"),
+        (
+            "```json\n{\"label\":\"café\"}\n]}\n```",
+            "\n{\"label\":\"café\"}\n\n",
+        ),
+        ("```\n[1,2]]\n```", "\n[1,2]\n"),
+        (
+            "```json\n[{\"key\":{\"ok\":true}}]}]\n```",
+            "\n[{\"key\":{\"ok\":true}}]\n",
+        ),
+        ("{}\n]\n``` \t\r\n", "{}\n\n \t\r\n"),
+        ("{}\n]\n```\u{200b}", "{}\n\n "),
+    ] {
+        assert_eq!(jsonrepair(input).unwrap(), expected, "{input:?}");
+        let mut output = Vec::new();
+        jsonrepair_reader_to_writer(input.as_bytes(), &mut output).unwrap();
+        assert_eq!(output, expected.as_bytes(), "{input:?}");
+        assert!(jsonrepair_with_options(input, RepairOptions::strict()).is_err());
+    }
+}
+
+#[test]
+fn surplus_closer_fence_repair_does_not_consume_other_suffixes() {
+    use jsonrepair_rs::jsonrepair_reader_to_writer;
+
+    for input in [
+        "{}\n]\n```json",
+        "{}\n]\n```json\n{}\n```",
+        "{}\n]\n```\n1",
+        "{}\n]\n``` trailing",
+        "{}\n]\n``` //comment",
+        "{}\n]\n```;",
+        "{}\n]\n```}",
+        "{}\n]\n````",
+        "{}\n]\n```\n```",
+        "{}\n]\n```\u{000b}",
+        "```json\n{}\n```\n]\n```",
+        "```json\n{},\n```\n]\n```",
+        "1\n2\n]\n```",
+        "```json\n1\n2\n]\n```",
+        "{\"a\":1] ,\"b\":2}\n```",
+    ] {
+        assert_eq!(
+            jsonrepair(input).unwrap_err().kind,
+            JsonRepairErrorKind::UnexpectedCharacter,
+            "{input:?}"
+        );
+        let mut output = Vec::new();
+        assert!(jsonrepair_reader_to_writer(input.as_bytes(), &mut output).is_err());
+        assert!(output.is_empty(), "{input:?}");
+    }
+}
+
+#[test]
+fn ordinary_surplus_closers_and_markdown_fences_keep_exact_output() {
+    for (input, expected) in [
+        ("[{\"a\":1}}]", "[{\"a\":1}]"),
+        ("```json\n[{\"a\":1}]\n```", "\n[{\"a\":1}]\n"),
+        ("{\"a\":1}}", "{\"a\":1}"),
+        ("{\"text\":\"``` ] }\"}", "{\"text\":\"``` ] }\"}"),
+        (
+            "```json\n{\"text\":\"``` ] }\"}\n```",
+            "\n{\"text\":\"``` ] }\"}\n",
+        ),
+        ("[1,2]", "[1,2]"),
+        (
+            "```json\n{\"text\":\"中文\"}\n```",
+            "\n{\"text\":\"中文\"}\n",
+        ),
+    ] {
+        assert_eq!(jsonrepair(input).unwrap(), expected, "{input:?}");
+    }
+}
