@@ -14,6 +14,35 @@ from unittest.mock import patch
 import compare_competitors as report
 
 
+class DuplicateCorpusFieldTests(unittest.TestCase):
+    CASE = '{"name":"demo","category":"fixture","source":"fixture","input":"{}","expected":"{}"}'
+
+    def test_duplicate_fields_are_rejected_before_adapters_run(self):
+        cases = (
+            ('{"schema_version":1,"cases":[],"cases":[' + self.CASE + ']}', "cases"),
+            ('{"schema_version":1,"cases":['
+             + self.CASE.replace('"expected":"{}"', '"expected":"[]","expected":"{}"') + ']}',
+             "expected"),
+        )
+        for corpus, key in cases:
+            err = io.StringIO()
+            with self.subTest(key=key), patch.object(Path, "read_text", return_value=corpus), \
+                    patch.object(sys, "argv", ["compare_competitors.py", "--no-build-local"]), \
+                    patch.object(report, "build_adapters") as build, redirect_stderr(err):
+                code = report.main()
+                self.assertEqual(code, 2)
+                self.assertIn(f"duplicate parity corpus field {key!r}", err.getvalue())
+                build.assert_not_called()
+
+    def test_repeated_members_inside_the_target_remain_allowed(self):
+        target = '{"a":1,"a":2}'
+        case = json.loads(self.CASE)
+        case["expected"] = target
+        raw = json.dumps({"schema_version": 1, "cases": [case]})
+        with patch.object(Path, "read_text", return_value=raw):
+            self.assertEqual(report.load_cases(Path("fixture.json"))[0].target, target)
+
+
 class ComparisonCorpusTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

@@ -137,7 +137,15 @@ def reject_constant(token: str) -> None:
 
 
 def load_cases(path: Path) -> list[Case]:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        fields: dict[str, object] = {}
+        for key, value in pairs:
+            if key in fields:
+                raise ValueError(f"duplicate parity corpus field {key!r} in {path}")
+            fields[key] = value
+        return fields
+
+    data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
     if not isinstance(data, dict):
         raise ValueError(f"parity corpus must be an object in {path}")
     version = data.get("schema_version")
