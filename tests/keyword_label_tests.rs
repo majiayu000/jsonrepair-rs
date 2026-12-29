@@ -69,5 +69,8 @@ fn preserved_slashes_stay_with_keyword_prefixed_labels() {
         );
     }
     assert_eq!(jsonrepair("[false/*old*/,null]").unwrap(), "[false,null]");
-    assert_eq!(jsonrepair("[true//docs\n,false]").unwrap(), "[true\n,false]");
+    assert_eq!(
+        jsonrepair("[true//docs\n,false]").unwrap(),
+        "[true\n,false]"
+    );
 }
