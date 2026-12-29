@@ -75,13 +75,23 @@ impl JsonRepairer {
         let mut escaped = false;
         let mut in_class = false;
         let mut fallback = None;
+        // A slash in an unfinished class can end a malformed value only at
+        // an actual value boundary. Otherwise a second '[' is class data.
+        let ends_value = |end| {
+            self.peek_at(end).map_or(true, |ch| {
+                chars::is_whitespace(ch)
+                    || matches!(ch, ',' | '}' | ']' | ')' | ';' | '#')
+                    || self.matches_at(end, "//")
+                    || self.matches_at(end, "/*")
+            })
+        };
         while let Some(c) = self.peek_at(pos) {
             if matches!(c, '\n' | '\r') {
                 break;
             }
             if !escaped {
                 match c {
-                    '[' if in_class && fallback.is_some() => break,
+                    '[' if in_class && fallback.is_some_and(ends_value) => break,
                     '[' => in_class = true,
                     ']' => in_class = false,
                     '/' => {
@@ -91,14 +101,7 @@ impl JsonRepairer {
                         }
                         if !in_class {
                             // An unmatched '[' may have led us into the next value.
-                            if fallback.is_some()
-                                && self.peek_at(end).is_some_and(|ch| {
-                                    !chars::is_whitespace(ch)
-                                        && !self.matches_at(end, "//")
-                                        && !self.matches_at(end, "/*")
-                                        && !matches!(ch, ',' | '}' | ']' | ')' | ';' | '#')
-                                })
-                            {
+                            if fallback.is_some() && !ends_value(end) {
                                 break;
                             }
                             return Some(end);
