@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.2.11 - Unreleased
+
+Release notes are in [docs/releases/v0.2.11.md](docs/releases/v0.2.11.md).
+
+### Fixed
+
+- Recognize dollar-prefixed repaired value boundaries ([#176]).
+- Preserve object members when discarding redundant comma separators ([#184]).
+- Respect bare CR delimiters in unquoted root records ([#182]).
+
+### Performance
+
+- Cache the schema precision feature probe ([#174]).
+- Avoid decimal rendering allocations for schema numbers ([#175]).
+
+### Documentation and maintenance
+
+- Validate typed fallback results after either parse path ([#171]).
+- Reject duplicate parity corpus metadata fields ([#177]).
+- Classify non-runnable prebuilt comparison adapters as unavailable ([#187]).
+
+### Compatibility
+
+- No public API, dependency requirement, or feature flag changes. The core
+  library and CLI retain Rust 1.70 support. Strict mode still rejects malformed
+  inputs, but some redundant object separator errors now differ in kind and
+  position. See the release notes for concrete examples.
+
+[#171]: https://github.com/majiayu000/jsonrepair-rs/pull/171
+[#174]: https://github.com/majiayu000/jsonrepair-rs/pull/174
+[#175]: https://github.com/majiayu000/jsonrepair-rs/pull/175
+[#176]: https://github.com/majiayu000/jsonrepair-rs/pull/176
+[#177]: https://github.com/majiayu000/jsonrepair-rs/pull/177
+[#182]: https://github.com/majiayu000/jsonrepair-rs/pull/182
+[#184]: https://github.com/majiayu000/jsonrepair-rs/pull/184
+[#187]: https://github.com/majiayu000/jsonrepair-rs/pull/187
+
 ## 0.2.10 - 2026-12-28
 
 Release notes are in [docs/releases/v0.2.10.md](docs/releases/v0.2.10.md).
