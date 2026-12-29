@@ -75,7 +75,7 @@ def main():
             # One untimed warmup validates full content before measuring to a sink.
             repaired = subprocess.check_output(invocation)
             # Validation is part of the experiment, even under python -O.
-            if json.loads(repaired) != expected:
+            if json.loads(repaired.decode("utf-8")) != expected:
                 raise AssertionError((name, mode))
             for repetition in range(1, 4):
                 with open("/dev/null", "wb") as sink:
