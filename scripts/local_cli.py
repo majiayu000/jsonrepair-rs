@@ -20,7 +20,9 @@ def build_executable(root: Path, kind: str, name: str, *, release: bool = False,
     if locked:
         command.append("--locked")
     build = subprocess.run(command, cwd=root, check=True, stdout=subprocess.PIPE, encoding="utf-8")
-    for line in build.stdout.splitlines():
+    # Cargo writes one JSON message per LF. Unicode line separators can be
+    # literal characters inside valid JSON strings (for example source paths).
+    for line in build.stdout.split("\n"):
         if not line.startswith("{"):
             continue
         message = json.loads(line)
