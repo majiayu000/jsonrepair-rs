@@ -3,7 +3,7 @@
 import io
 import sys
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -77,6 +77,29 @@ class BenchmarkSampleTests(unittest.TestCase):
                 self.assertEqual(row.status, expected)
                 if expected == "error":
                     self.assertEqual(row.note, "output is not valid JSON")
+
+    def test_cli_row_uses_measured_latencies_and_utf8_input_bytes(self):
+        # Warmup: 8 s. Measured: 125, 1000, 250, 500 ms (median: 375 ms).
+        ticks = [0, 8, 8, 8.125, 8.125, 9.125, 9.125, 9.375, 9.375, 9.875]
+        case = report.Case("unicode", '"' + "é🦀" * 32768 + '"')  # 196610 UTF-8 bytes
+        adapter = report.Adapter("llm-json", ["fixture"], True, "")
+        reply = SimpleNamespace(returncode=0, stdout=b"{}", stderr=b"")
+        args = ["benchmark_report.py", "--adapters", "llm-json", "--warmups", "1",
+                "--iterations", "4"]
+        out = io.StringIO()
+        with patch.object(sys, "argv", args), \
+                patch.object(report, "build_cases", return_value=[case]), \
+                patch.dict(report.ADAPTER_FACTORIES, {"llm-json": lambda _: adapter}), \
+                patch.object(report.time, "perf_counter", side_effect=ticks), \
+                patch.object(report.subprocess, "run", return_value=reply) as run, \
+                patch.object(report, "rust_version", return_value="fixture"), \
+                patch.object(report, "python_repair_version", return_value="fixture"), \
+                patch.object(report.platform, "platform", return_value="fixture"), \
+                patch.object(report.platform, "processor", return_value="fixture"), redirect_stdout(out):
+            self.assertEqual(report.main(), 0)
+        self.assertEqual(run.call_count, 5)
+        self.assertIn("| llm-json | unicode | 196610 | 375.000 | 125.000 | 1000.000 | 0.50 | ok |  |",
+                      out.getvalue().splitlines())
 
     def test_valid_counts_match_recorded_samples(self):
         for warmups, iterations in ((0, 1), (1, 3), (3, 30)):
