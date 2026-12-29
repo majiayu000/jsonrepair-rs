@@ -20,6 +20,7 @@ Release notes are in [docs/releases/v0.2.11.md](docs/releases/v0.2.11.md).
 - Validate typed fallback results after either parse path ([#171]).
 - Reject duplicate parity corpus metadata fields ([#177]).
 - Classify non-runnable prebuilt comparison adapters as unavailable ([#187]).
+- Restore issue and PR links in the historical 0.2.8 release notes ([#207]).
 
 ### Compatibility
 
@@ -36,6 +37,7 @@ Release notes are in [docs/releases/v0.2.11.md](docs/releases/v0.2.11.md).
 [#182]: https://github.com/majiayu000/jsonrepair-rs/pull/182
 [#184]: https://github.com/majiayu000/jsonrepair-rs/pull/184
 [#187]: https://github.com/majiayu000/jsonrepair-rs/pull/187
+[#207]: https://github.com/majiayu000/jsonrepair-rs/pull/207
 
 ## 0.2.10 - 2026-12-28
 
