@@ -27,17 +27,20 @@ any sync `std::io::Write`.
 File to file:
 
 ```rust,no_run
-use std::fs::File;
 use jsonrepair_rs::jsonrepair_reader_to_writer;
+use std::fs::{self, File};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut input = File::open("broken.json")?;
-    let mut output = File::create("repaired.json")?;
-
-    jsonrepair_reader_to_writer(&mut input, &mut output)?;
+    let mut repaired = Vec::new();
+    jsonrepair_reader_to_writer(File::open("broken.json")?, &mut repaired)?;
+    fs::write("repaired.json", repaired)?;
     Ok(())
 }
 ```
+
+Reading and repair finish before the destination is opened. A read or repair
+error leaves an existing file unchanged. A write error can still leave a partial
+file.
 
 stdin to stdout:
 
