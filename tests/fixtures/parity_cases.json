@@ -294,6 +294,22 @@
       "expected": "[\n\"The model returned this object:\",\n{\"name\": \"Ada\", \"active\": true, \"skills\": [\"rust\", \"json\"]},\n\"Use it for the profile card.\"\n]",
       "source": "project-regression",
       "divergence": null
+    },
+    {
+      "name": "redundant-array-commas-with-whitespace",
+      "category": "redundant-separators",
+      "input": "[1, \t,\n null,, 3, ,]",
+      "expected": "[1, \t\n null, 3 ]",
+      "source": "project-regression",
+      "divergence": null
+    },
+    {
+      "name": "surplus-root-closer-before-terminal-fence",
+      "category": "llm-markdown",
+      "input": "```json\n[1]\n}\n```",
+      "expected": "\n[1]\n\n",
+      "source": "project-regression",
+      "divergence": null
     }
   ]
 }
