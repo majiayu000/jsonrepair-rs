@@ -53,11 +53,15 @@ Repair stdin to a file:
 printf "{name: 'Ada'}" | jsonrepair --output repaired.json
 ```
 
-Use `-` as an explicit stdin placeholder:
+Use `-` as an explicit stdin placeholder with file redirection:
 
 ```bash
-cat broken.json | jsonrepair - --output repaired.json
+jsonrepair - --output repaired.json < broken.json
 ```
+
+Redirection lets `jsonrepair` see a file read error. With `cat file | jsonrepair`,
+a failed `cat` can leave a repairable prefix in the pipe. The CLI sees EOF and
+may write that prefix's repaired output; `pipefail` cannot undo the write.
 
 In a script, handle usage errors separately from repair or IO errors while
 preserving the original exit code:
