@@ -205,12 +205,12 @@ impl JsonRepairer {
         let mut next = self.pos;
         while self
             .peek_at(next)
-            .is_some_and(|c| chars::is_whitespace(c) && c != '\n')
+            .is_some_and(|c| chars::is_whitespace(c) && !matches!(c, '\r' | '\n'))
         {
             next += 1;
         }
         match self.peek_at(next) {
-            None | Some(',' | ']' | '}' | ';' | '\n') => true,
+            None | Some(',' | ']' | '}' | ';' | '\r' | '\n') => true,
             Some(')') => is_wrapper_argument,
             Some('#') if next > self.pos => !self.options.preserve_comment_markers,
             Some('/') => {
