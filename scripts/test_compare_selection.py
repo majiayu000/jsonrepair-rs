@@ -41,6 +41,13 @@ class AdapterSelectionTests(unittest.TestCase):
                 self.assertEqual((code, out, calls), (2, "", []))
                 self.assertIn("--adapters", err)
 
+    def test_unknown_names_are_usage_errors(self):
+        for raw, unknown in (("typo", "typo"), ("b, z, a, bad, z", "bad, z")):
+            with self.subTest(raw=raw):
+                code, out, err, calls = self.run_report(raw)
+                self.assertEqual((code, out, calls), (2, "", []))
+                self.assertEqual(err, f"compare_competitors.py: --adapters: unknown adapter(s): {unknown}\n")
+
     def test_duplicate_names_run_once_in_first_seen_order(self):
         code, out, err, calls = self.run_report(" b, a, , b, a ")
         self.assertEqual((code, err, calls), (0, "", ["b", "a"]))

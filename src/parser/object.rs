@@ -185,8 +185,8 @@ impl JsonRepairer {
             processed = true;
             self.pos += 3;
             self.parse_whitespace_and_comments();
-            if self.peek() == Some(',') {
-                self.pos += 1;
+            while self.skip_char(',') {
+                self.parse_whitespace_and_comments();
             }
         }
         processed

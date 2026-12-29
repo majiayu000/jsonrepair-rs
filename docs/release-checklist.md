@@ -63,8 +63,7 @@ target artifacts.
 6. Create and push the release tag:
 
    ```bash
-   git tag vX.Y.Z
-   git push origin vX.Y.Z
+   git tag vX.Y.Z && git push origin vX.Y.Z
    ```
 
 7. Create the GitHub Release using `docs/releases/vX.Y.Z.md`.

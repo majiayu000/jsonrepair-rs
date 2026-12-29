@@ -158,6 +158,9 @@ class ComparisonCorpusTests(unittest.TestCase):
 
 
 class CorpusShapeTests(unittest.TestCase):
+    def test_checked_in_corpus_is_reportable(self):
+        self.assertTrue(report.load_cases(report.CORPUS_PATH))
+
     def test_invalid_shapes_fail_before_adapter_setup_or_report_writes(self):
         case = ComparisonCorpusTests.case("fixture", "{}")
         documents = [

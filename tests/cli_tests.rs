@@ -114,6 +114,24 @@ fn accepts_option_like_filename_after_separator() -> std::io::Result<()> {
 }
 
 #[test]
+fn dash_directory_spelling_does_not_read_stdin() -> std::io::Result<()> {
+    let dir = temp_path("dash-directory");
+    fs::create_dir(&dir)?;
+    let source = dir.join("stdin.json");
+    fs::write(&source, "null")?;
+    let result = Command::new(bin())
+        .current_dir(&dir)
+        .args(["--", "-/"])
+        .stdin(Stdio::from(fs::File::open(&source)?))
+        .output()?;
+    fs::remove_dir_all(dir)?;
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    assert!(result.stdout.is_empty(), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stderr).contains("failed to read"));
+    Ok(())
+}
+
+#[test]
 fn empty_fraction_number_before_hash_comment_stays_numeric() -> std::io::Result<()> {
     let mut child = Command::new(bin())
         .stdin(Stdio::piped())

@@ -134,8 +134,8 @@ impl JsonRepairer {
             return false;
         }
         let c = self.chars[self.pos];
-        if !(matches!(c, ' ' | '\t' | '\r' | '/' | '#')
-            || (skip_newline && c == '\n')
+        if !(matches!(c, ' ' | '\t' | '/' | '#')
+            || (skip_newline && matches!(c, '\r' | '\n'))
             || (!c.is_ascii() && chars::is_special_whitespace(c)))
         {
             return false;
@@ -145,12 +145,12 @@ impl JsonRepairer {
         loop {
             while let Some(c) = self.peek() {
                 match c {
-                    ' ' | '\t' | '\r' => {
+                    ' ' | '\t' => {
                         self.output.push(c);
                         self.pos += 1;
                     }
-                    '\n' if skip_newline => {
-                        self.output.push('\n');
+                    '\r' | '\n' if skip_newline => {
+                        self.output.push(c);
                         self.pos += 1;
                     }
                     _ if !c.is_ascii() && chars::is_special_whitespace(c) => {

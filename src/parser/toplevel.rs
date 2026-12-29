@@ -40,7 +40,11 @@ impl JsonRepairer {
             }
         }
 
-        let processed_ndjson = self.peek().is_some_and(chars::is_start_of_value)
+        // Whitespace/comment scanning has already consumed comments unless preserved.
+        // Regex-like literals are values too, including in the second record.
+        let processed_ndjson = self
+            .peek()
+            .is_some_and(|c| c == '/' || chars::is_start_of_value(c))
             && self.output_ends_with_comma_or_newline();
         if processed_ndjson {
             // Newline/comma delimited JSON on root level.

@@ -119,8 +119,11 @@ fn require_strict_json(input: &str) -> Result<String, jsonrepair_rs::JsonRepairE
 }
 ```
 
-Strict mode is not schema validation. It only rejects input when the repaired
-output would differ from the original text.
+Strict mode returns text unchanged on success; it does not validate your schema.
+If parsing finishes but changes the text, the error is `StrictModeViolation`.
+Parsing can also fail before that comparison, for example with `UnexpectedEnd`
+for empty input. If you offer a forgiving fallback, do not use the strict error
+kind alone to decide whether repair can succeed.
 
 ## Operational Notes
 

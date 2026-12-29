@@ -135,8 +135,10 @@ repaired text matches the sender's intent, especially if a field permits null.
 
 The CI workflow is configured to run the existing options, option-boundary,
 comment-policy and bounded-input suites on `windows-latest` with all features.
-The new job awaits its first CI run; the historical native results above are
-separate from that pending verification.
+On 2026-12-29, the [Windows CI job at `6ff3e22`](https://github.com/majiayu000/jsonrepair-rs/actions/runs/52448820476/job/162249612658)
+passed those suites and the `jsonrepair` binary tests. This hosted crate test is
+separate from the historical native results above and does not verify a
+downstream application.
 
 ## Completion and resource boundaries
 

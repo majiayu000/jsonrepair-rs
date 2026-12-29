@@ -1,7 +1,7 @@
 # Competitor Comparison Report
 
 Generated: `2026-06-02T16:48:45+00:00`
-Corpus: `tests/fixtures/parity_cases.json`
+Corpus: [36-case snapshot](https://github.com/majiayu000/jsonrepair-rs/blob/154e25e1ef50d6841cfc61fae213f3447eb2b45e/tests/fixtures/parity_cases.json). Later additions to the corpus are not included in these measurements.
 
 ## Adapters
 
