@@ -132,30 +132,47 @@ fn schema_correction_preserves_repair_errors() {
     assert!(matches!(err, JsonRepairParseError::Repair(_)));
 }
 
+fn retains_large_decimals() -> bool {
+    let parsed: serde_json::Number = "18446744073709551617".parse().unwrap();
+    parsed.as_u128() == Some(18446744073709551617)
+}
+
+// In a downstream build with arbitrary_precision the expected JSON number is
+// the input decimal itself, not the result of rounding through a host float.
+fn expected_number(text: &str, default_storage: serde_json::Value) -> serde_json::Value {
+    if retains_large_decimals() {
+        serde_json::from_str(text).unwrap()
+    } else {
+        default_storage
+    }
+}
+
 #[test]
-fn schema_number_preserves_inexact_integer_above_u64() {
-    let input = r#"{"n":"18446744073709551617"}"#;
+fn schema_number_corrects_large_integer_only_when_exact() {
+    let text = "18446744073709551617";
+    let input = json!({ "n": text }).to_string();
     let schema = json!({ "properties": { "n": { "type": "number" } } });
 
     assert_eq!(
-        jsonrepair_value_with_schema(input, &schema).unwrap(),
-        json!({ "n": "18446744073709551617" })
+        jsonrepair_value_with_schema(&input, &schema).unwrap(),
+        json!({ "n": expected_number(text, json!(text)) })
     );
 }
 
 #[test]
-fn schema_number_preserves_inexact_thirty_digit_integer() {
-    let input = r#"{"n":"999999999999999999999999999999"}"#;
+fn schema_number_corrects_thirty_digit_integer_only_when_exact() {
+    let text = "999999999999999999999999999999";
+    let input = json!({ "n": text }).to_string();
     let schema = json!({ "properties": { "n": { "type": "number" } } });
 
     assert_eq!(
-        jsonrepair_value_with_schema(input, &schema).unwrap(),
-        json!({ "n": "999999999999999999999999999999" })
+        jsonrepair_value_with_schema(&input, &schema).unwrap(),
+        json!({ "n": expected_number(text, json!(text)) })
     );
 }
 
 #[test]
-fn schema_number_preserves_other_inexact_decimal_strings() {
+fn schema_number_corrects_other_decimals_only_when_exact() {
     for text in [
         "-9223372036854775809",
         "18446744073709551617.0",
@@ -172,16 +189,15 @@ fn schema_number_preserves_other_inexact_decimal_strings() {
         let input = json!(text).to_string();
         assert_eq!(
             jsonrepair_value_with_schema(&input, &json!({ "type": "number" })).unwrap(),
-            json!(text),
-            "must preserve {text}"
+            expected_number(text, json!(text)),
+            "wrong representation for {text}"
         );
     }
 }
 
 #[test]
 fn schema_number_corrects_retained_decimals() {
-    let retained: serde_json::Number = "18446744073709551617".parse().unwrap();
-    if retained.as_u128() != Some(18446744073709551617) {
+    if !retains_large_decimals() {
         return;
     }
 
@@ -232,7 +248,7 @@ fn schema_number_corrects_exact_and_ordinary_decimal_strings() {
         let input = json!(text).to_string();
         assert_eq!(
             jsonrepair_value_with_schema(&input, &json!({ "type": "number" })).unwrap(),
-            expected,
+            expected_number(text, expected),
             "must convert {text}"
         );
     }
@@ -260,7 +276,7 @@ fn schema_number_corrects_zero_with_unbounded_exponents() {
 }
 
 #[test]
-fn schema_numeric_correction_preserves_nested_inexact_strings() {
+fn schema_numeric_correction_respects_nested_number_and_integer_storage() {
     let input = r#"{"numbers":["18446744073709551617","999999999999999999999999999999"],"integers":["18446744073709551617","999999999999999999999999999999"]}"#;
     let schema = json!({
         "properties": {
@@ -269,8 +285,13 @@ fn schema_numeric_correction_preserves_nested_inexact_strings() {
         }
     });
 
+    let mut expected = serde_json::from_str::<serde_json::Value>(input).unwrap();
+    for cell in expected["numbers"].as_array_mut().unwrap() {
+        *cell = expected_number(cell.as_str().unwrap(), cell.clone());
+    }
+
     assert_eq!(
         jsonrepair_value_with_schema(input, &schema).unwrap(),
-        serde_json::from_str::<serde_json::Value>(input).unwrap()
+        expected
     );
 }
