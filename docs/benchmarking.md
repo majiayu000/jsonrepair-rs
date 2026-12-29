@@ -24,7 +24,16 @@ cargo bench
 The cases cover small valid and broken inputs, 1k-item valid and broken arrays,
 deep nesting, comment-heavy objects, and string-escape-heavy arrays.
 
-For optimization work, use the existing gate script:
+For optimization work, save a named baseline **before** changing the code:
+
+```bash
+cargo bench --bench benchmark -- --save-baseline before-change
+```
+
+Apply the change, then run the gate from the same checkout with the same
+Criterion output directory. A plain `cargo bench` saves `base`, not
+`before-change`. Do not re-save `before-change` on the candidate revision:
+that would replace the reference measurements.
 
 ```bash
 scripts/opt_round.sh --baseline before-change
