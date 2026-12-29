@@ -911,6 +911,21 @@ fn dollar_labels_follow_repaired_value_boundaries() {
 }
 
 #[test]
+fn unquoted_records_respect_cr_line_endings() {
+    for end in ["\r", "\n", "\r\n"] {
+        let input = format!("alpha{end}beta");
+        let expected = format!("[\n\"alpha\",{end}\"beta\"\n]");
+        ok(&input, &expected);
+
+        let mut bytes = Vec::new();
+        jsonrepair_rs::jsonrepair_reader_to_writer(input.as_bytes(), &mut bytes).unwrap();
+        assert_eq!(bytes, expected.as_bytes());
+    }
+    ok("alpha beta", "\"alpha beta\"");
+    ok("\"alpha\rbeta\"", "\"alpha\\rbeta\"");
+}
+
+#[test]
 fn completed_roots_accept_bare_cr_without_losing_layout() {
     for end in ["\r", "\n", "\r\n"] {
         let input = format!("{{\"键\":1}} \t{end}  {{\"b\":2}}");
