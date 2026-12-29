@@ -37,7 +37,9 @@ cargo +nightly fuzz run repair_stream -- -runs=1000
 
 The target feeds arbitrary bytes through the `jsonrepair` entry point as lossy
 UTF-8 text and treats any panic as a bug. When repair succeeds, the repaired
-output must parse as `serde_json::Value`. The fuzz harness enables
+output must be one complete JSON value. A recursive Serde visitor checks every
+key and value without treating user object keys as internal number markers. Run
+`cargo test --manifest-path fuzz/Cargo.toml --lib` to test the oracle. The fuzz harness enables
 `serde_json`'s `arbitrary_precision` and `unbounded_depth` features so valid
 large exponents and container nesting within the repairer's depth limit are
 not rejected by the validator's numeric or default depth limits. The stream
