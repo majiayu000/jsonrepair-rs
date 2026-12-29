@@ -75,6 +75,24 @@ class ComparisonCorpusTests(unittest.TestCase):
     def case(name, target):
         return dict(name=name, category="test", source="synthetic", input="{}", expected=target)
 
+    def test_unpaired_surrogates_cannot_truncate_an_existing_report(self):
+        for field in ("name", "category", "source", "input", "expected"):
+            with self.subTest(field=field):
+                case = self.case("bad-text", "{}")
+                case[field] = '"\ud800"' if field == "expected" else "broken\ud800"
+                run = self.run_report([case])
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn(f"field {field!r} is not encodable as UTF-8", run.stderr)
+                self.assertEqual(self.output.read_text(encoding="utf-8"), "previous report")
+
+    def test_paired_escapes_round_trip_as_utf8(self):
+        case = self.case("emoji", '"🦀"')
+        case.update(category="🦀", input=case["expected"])
+        run = self.run_report([case])
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("| `emoji` | `🦀` | `synthetic` | exact |",
+                      self.output.read_text(encoding="utf-8"))
+
     def test_empty_corpus_cannot_pass_without_comparing_anything(self):
         run = self.run_report([])
         self.assertEqual(run.returncode, 2, run.stderr)

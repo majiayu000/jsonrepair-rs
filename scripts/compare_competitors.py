@@ -175,6 +175,15 @@ def load_cases(path: Path) -> list[Case]:
         target = raw.get(TARGET_FIELD)
         if not isinstance(target, str):
             raise ValueError(f"parity case {name!r} requires an expected JSON string in {path}")
+        # The CLI transports input and writes Markdown as strict UTF-8.
+        # The JSON decoder also accepts escaped, unpaired UTF-16 surrogates.
+        for field in ("name", "category", "source", "input", TARGET_FIELD):
+            try:
+                raw[field].encode("utf-8")
+            except UnicodeEncodeError as err:
+                raise ValueError(
+                    f"parity case #{index} field {field!r} is not encodable as UTF-8 in {path}"
+                ) from err
         try:
             # Validate the oracle before an adapter can earn an exact match.
             # Syntax does not depend on native integer size or float precision.
