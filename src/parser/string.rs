@@ -538,7 +538,7 @@ impl JsonRepairer {
                 && self.pos == start
                 && c == '/'
                 && !matches!(self.peek_at(self.pos + 1), Some('/' | '*'));
-            let delimiter = chars::is_unquoted_string_delimiter(c)
+            let delimiter = (c == '\r' || chars::is_unquoted_string_delimiter(c))
                 && !(self.options.preserve_comment_markers && c == '/' && !starts_regex)
                 && !(in_url && matches!(c, '/' | '+' | ';'));
             if parenthesis_depth == 0
