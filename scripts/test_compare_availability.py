@@ -12,6 +12,22 @@ from unittest.mock import patch
 import compare_competitors as report
 
 
+class PrebuiltAvailabilityTests(unittest.TestCase):
+    def test_prebuilt_directory_is_unavailable(self):
+        path = Path(sys.executable).resolve().parent
+        self.assertFalse(report.local_adapter(path).available()[0])
+
+    @unittest.skipUnless(os.name == "posix", "POSIX execute permission")
+    def test_regular_file_without_execute_permission_is_unavailable(self):
+        path = Path(json.__file__).resolve()
+        if not path.is_file() or os.access(path, os.X_OK):
+            self.skipTest("standard library source is not a non-executable regular file")
+        self.assertFalse(report.local_adapter(path).available()[0])
+
+    def test_runnable_prebuilt_is_available(self):
+        self.assertTrue(report.local_adapter(Path(sys.executable).resolve()).available()[0])
+
+
 class ImportProbeTests(unittest.TestCase):
     def test_cli_ignores_binary_import_diagnostics_and_preserves_exit_status(self):
         with tempfile.TemporaryDirectory() as tmp:
