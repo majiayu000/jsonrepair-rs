@@ -18,8 +18,8 @@ impl JsonRepairer {
         self.pos += 1;
         self.parse_whitespace_and_comments();
 
-        // Skip leading comma: {, "a": 1}
-        if self.skip_char(',') {
+        // Empty separators before the first member do not create properties.
+        while self.skip_char(',') {
             self.parse_whitespace_and_comments();
         }
 
@@ -35,6 +35,12 @@ impl JsonRepairer {
                     self.insert_before_last_whitespace(",");
                 }
                 self.parse_whitespace_and_comments();
+                if processed_comma {
+                    // Keep the first separator and all intervening whitespace.
+                    while self.skip_char(',') {
+                        self.parse_whitespace_and_comments();
+                    }
+                }
                 if is_wrapper_argument && self.peek() == Some(')') {
                     self.strip_trailing_comma(frame_start);
                     break;
