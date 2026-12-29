@@ -3,7 +3,6 @@
 use std::io::{Cursor, Read};
 
 use libfuzzer_sys::fuzz_target;
-use serde::Deserialize;
 
 struct Chunked<R> {
     inner: R,
@@ -33,13 +32,8 @@ fuzz_target!(|data: &[u8]| {
     match (expected, actual) {
         (Ok(repaired), Ok(())) => {
             assert_eq!(output, repaired.as_bytes());
-            let mut deserializer = serde_json::Deserializer::from_slice(&output);
-            deserializer.disable_recursion_limit();
-            serde_json::Value::deserialize(&mut deserializer)
+            jsonrepair_rs_fuzz::validate_json(&output)
                 .expect("successful stream repairs must be valid JSON");
-            deserializer
-                .end()
-                .expect("repaired stream must have no trailing content");
         }
         (Err(_), Err(jsonrepair_rs::JsonRepairStreamError::Repair(_))) => {
             assert!(
