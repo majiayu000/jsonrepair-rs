@@ -19,7 +19,7 @@ call that out.
 | Typed/native parse helper | Use `JSON.parse` after repair | Yes, via `loads`, `load`, and `return_objects` | Yes, with the optional `serde` feature |
 | Strict mode | Not documented | Yes | Yes |
 | True low-memory streaming repair | Yes, Node transform API | Partial, stream-stable partial-output mode | No, current Rust API buffers internally |
-| Schema-guided repair | Not documented | Yes, beta JSON Schema/Pydantic support | No |
+| Schema-guided repair | Not documented | Yes, beta JSON Schema/Pydantic support | Limited, with the optional `serde` helper [`jsonrepair_value_with_schema`](README.md#correct-tool-arguments-with-a-schema); no schema validation |
 | Browser/demo surface | Yes | Yes | No dedicated browser demo yet |
 
 ## Repair Behavior
