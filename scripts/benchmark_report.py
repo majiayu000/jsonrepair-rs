@@ -330,9 +330,13 @@ def render_report(measurements: list[Measurement], iterations: int, rust_build: 
 
 def python_repair_version() -> str:
     try:
-        return importlib.metadata.version("json-repair")
+        version = importlib.metadata.version("json-repair")
     except importlib.metadata.PackageNotFoundError:
         return "not installed"
+    except (OSError, ValueError, KeyError):
+        # Optional package metadata must not discard completed timings.
+        return "unavailable"
+    return (version or "").strip() or "unavailable"
 
 
 def rust_version() -> str:
