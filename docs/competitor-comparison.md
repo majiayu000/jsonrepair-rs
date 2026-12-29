@@ -44,9 +44,18 @@ For semantic comparisons, distinct object names may appear in any order.
 When a name is repeated, its number of occurrences and their value order must
 match. For example, `{"a":1,"a":2}` does not match `{"a":2}`.
 
-Use `--fail-on-difference` when the report is part of a manual compatibility
-gate. Do not add that mode to normal CI unless the competitor toolchain is
-pinned and installed by the workflow.
+`--fail-on-difference` exits 1 for a difference or an error from an available
+adapter. Skipped adapters do not fail it: a report with only skipped rows
+exits 0 and establishes no compatibility. For a required CLI, check it is
+installed before generating the report. For example:
+
+```sh
+command -v llm_json >/dev/null &&
+  python3 scripts/compare_competitors.py --adapters llm-json --fail-on-difference
+```
+
+For the local Rust CLI, select `--adapters jsonrepair-rs` and leave the default
+build enabled. Pin required competitor toolchains before using a report in CI.
 
 ## Adding Cases
 
