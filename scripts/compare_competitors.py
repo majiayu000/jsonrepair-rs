@@ -248,7 +248,11 @@ def select_adapters(raw: str, adapters: dict[str, Adapter]) -> list[str]:
 
 def command_exists(command: str) -> tuple[bool, str]:
     if Path(command).is_absolute() or "/" in command:
-        return (Path(command).exists(), f"{command} does not exist")
+        if not Path(command).is_file():
+            return False, f"{command} is not an executable file"
+        if shutil.which(command) is None:
+            return False, f"{command} is not executable"
+        return True, ""
     return (shutil.which(command) is not None, f"{command} not found on PATH")
 
 
