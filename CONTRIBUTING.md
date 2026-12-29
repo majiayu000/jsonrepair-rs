@@ -25,6 +25,13 @@ cargo fmt
 RUSTFLAGS="-Dwarnings" cargo check --all-targets
 ```
 
+For changes to the reporting or benchmark scripts, run the Python tests from
+the repository root. The commit and push hooks below only run Cargo checks.
+
+```bash
+python3 -m unittest discover -s scripts -p 'test_*.py'
+```
+
 ## Pre-commit
 
 ```bash
