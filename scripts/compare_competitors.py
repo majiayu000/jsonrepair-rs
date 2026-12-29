@@ -60,7 +60,11 @@ def main() -> int:
         print(f"compare_competitors.py: {err}", file=sys.stderr)
         return 2
     adapters = build_adapters(LOCAL_BIN)
-    selected = select_adapters(args.adapters, adapters)
+    try:
+        selected = select_adapters(args.adapters, adapters)
+    except ValueError as err:
+        print(f"compare_competitors.py: --adapters: {err}", file=sys.stderr)
+        return 2
     if not selected:
         print("compare_competitors.py: --adapters requires at least one name", file=sys.stderr)
         return 2
