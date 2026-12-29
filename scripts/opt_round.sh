@@ -102,7 +102,10 @@ if ! EPS="$(jq -ner --arg raw "$EPS" '$raw | tonumber? | select(isfinite and . >
   exit 1
 fi
 
-if ! [[ "$RERUNS_ON_REGRESSION" =~ ^[0-9]+$ ]]; then
+# Strip padding before Bash arithmetic so counts such as 08 and 010 stay decimal.
+if [[ "$RERUNS_ON_REGRESSION" =~ ^0*([1-9][0-9]*|0)$ ]]; then
+  RERUNS_ON_REGRESSION="${BASH_REMATCH[1]}"
+else
   echo "Error: --reruns-on-regression must be a non-negative integer" >&2
   exit 1
 fi
