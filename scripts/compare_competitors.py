@@ -172,9 +172,27 @@ def load_cases(path: Path) -> list[Case]:
         if name in names:
             raise ValueError(f"duplicate parity case name {name!r} in {path}")
         names.add(name)
+        divergence = raw.get("divergence")
+        if divergence is not None and (
+            not isinstance(divergence, dict)
+            or not all(isinstance(divergence.get(key), str) for key in ("name", "reason"))
+        ):
+            raise ValueError(
+                f"parity case {name!r} divergence must be null or an object "
+                f"with string name and reason in {path}"
+            )
         target = raw.get(TARGET_FIELD)
         if not isinstance(target, str):
             raise ValueError(f"parity case {name!r} requires an expected JSON string in {path}")
+        # The CLI transports input and writes Markdown as strict UTF-8.
+        # The JSON decoder also accepts escaped, unpaired UTF-16 surrogates.
+        for field in ("name", "category", "source", "input", TARGET_FIELD):
+            try:
+                raw[field].encode("utf-8")
+            except UnicodeEncodeError as err:
+                raise ValueError(
+                    f"parity case #{index} field {field!r} is not encodable as UTF-8 in {path}"
+                ) from err
         try:
             # Validate the oracle before an adapter can earn an exact match.
             # Syntax does not depend on native integer size or float precision.
@@ -188,7 +206,7 @@ def load_cases(path: Path) -> list[Case]:
                 source=raw["source"],
                 input=raw["input"],
                 target=target,
-                divergence=raw.get("divergence"),
+                divergence=divergence,
             )
         )
     return cases
