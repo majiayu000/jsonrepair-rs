@@ -158,6 +158,14 @@ def build_cases() -> list[Case]:
     ]
 
 
+def llm_json_adapter(_: Path) -> Adapter:
+    # run_case changes cwd to ROOT. Keep the executable selected from the
+    # caller's PATH even when its entry is relative.
+    found = shutil.which("llm_json")
+    return Adapter("llm-json", [str(Path(found).absolute())] if found else ["llm_json"],
+                   found is not None, "llm_json not found on PATH")
+
+
 ADAPTER_FACTORIES = {
     "jsonrepair-rs": lambda local_bin: Adapter(
         name="jsonrepair-rs",
@@ -165,12 +173,7 @@ ADAPTER_FACTORIES = {
         available=local_bin.exists(),
         note=f"{local_bin} does not exist",
     ),
-    "llm-json": lambda _: Adapter(
-        name="llm-json",
-        command=["llm_json"],
-        available=shutil.which("llm_json") is not None,
-        note="llm_json not found on PATH",
-    ),
+    "llm-json": llm_json_adapter,
     "python-json-repair": lambda _: Adapter(
         name="python-json-repair",
         command=[sys.executable, "-m", "json_repair"],
@@ -231,6 +234,10 @@ def run_case(adapter: Adapter, case: Case, warmups: int, iterations: int, timeou
                        parse_constant=reject_non_json_constant)
         except UnicodeDecodeError:
             return empty_measurement(adapter, case, iterations, "error", "output is not valid UTF-8")
+        except RecursionError:
+            # The host decoder cannot decide validity at this nesting depth.
+            return empty_measurement(adapter, case, iterations, "error",
+                                     "output exceeds JSON validator nesting limit")
         except ValueError:
             return empty_measurement(adapter, case, iterations, "error", "output is not valid JSON")
         if index >= warmups:
@@ -289,25 +296,20 @@ def render_report(measurements: list[Measurement], iterations: int, rust_build: 
         f"Rust: `{rust_version()}`",
         f"Rust adapter: {rust_build}",
         "",
-        f"Measured iterations per adapter/case: `{iterations}`",
+        f"Requested iterations per adapter/case: `{iterations}`",
         "",
         "| Adapter | Case | Input bytes | Median ms | Min ms | Max ms | Throughput MiB/s | Status | Note |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |",
     ]
     for item in measurements:
-        lines.append(
-            "| {adapter} | {case} | {bytes_in} | {median:.3f} | {min_ms:.3f} | {max_ms:.3f} | {throughput:.2f} | {status} | {note} |".format(
-                adapter=item.adapter,
-                case=item.case,
-                bytes_in=item.bytes_in,
-                median=item.median_ms,
-                min_ms=item.min_ms,
-                max_ms=item.max_ms,
-                throughput=item.throughput_mib_s,
-                status=item.status,
-                note=item.note.replace("|", "\\|"),
-            )
-        )
+        if item.status == "ok":
+            metrics = (f"{item.median_ms:.3f}", f"{item.min_ms:.3f}",
+                       f"{item.max_ms:.3f}", f"{item.throughput_mib_s:.2f}")
+        else:
+            metrics = ("N/A",) * 4
+        cells = (item.adapter, item.case, str(item.bytes_in), *metrics,
+                 item.status, item.note.replace("|", "\\|"))
+        lines.append("| " + " | ".join(cells) + " |")
 
     successful = [item for item in measurements if item.status == "ok"]
     if successful:
