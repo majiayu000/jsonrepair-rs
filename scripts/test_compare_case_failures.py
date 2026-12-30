@@ -40,3 +40,17 @@ class CaseFailureGateTests(unittest.TestCase):
                     self.assertIn("| `fixture` | 1 | 0 | 0 | 1 | 0 |", body)
                     self.assertIn(f"| `first` | `demo` | `synthetic` | error<br>{note} |", body)
                     self.assertIn("| `second` | `demo` | `synthetic` | exact |", body)
+
+
+class CaseTableTests(unittest.TestCase):
+    def test_fixture_labels_keep_results_in_their_own_rows_and_columns(self):
+        cases = [report.Case("A|B", "multi\r\nline", "`src`", "", "{}", None),
+                 report.Case("next", "ordinary", "ref", "", "[]", None)]
+        results = [report.Result(c, "fixture", status, "")
+                   for c, status in zip(cases, ("different", "exact"))]
+        output = report.render_report(cases, ["fixture"], {"fixture": "test"}, results)
+        table = output.split("## Cases\n\n")[1].split("\n\n", 1)[0].splitlines()
+        self.assertEqual(table[2:], [
+            r"| `A\|B` | `multi`<br>`line` | `` `src` `` | different |",
+            "| `next` | `ordinary` | `ref` | exact |",
+        ])
