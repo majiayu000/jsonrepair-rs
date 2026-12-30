@@ -11,6 +11,7 @@ import json
 import platform
 import shutil
 import statistics
+import string
 import subprocess
 import sys
 import time
@@ -280,6 +281,22 @@ def empty_measurement(
     )
 
 
+def escape_note_cell(note: str) -> str:
+    """Keep diagnostic text literal and on one physical Markdown table row."""
+    # Display control characters and undecodable path bytes as visible escapes.
+    note = note.encode("utf-8", errors="backslashreplace").decode("utf-8")
+    note = note.replace("\r", r"\r").replace("\n", r"\n")
+    # Backslashes preceding punctuation are themselves Markdown escapes.
+    # A backslash before a letter (as in a path's repr) can stay untouched.
+    markup = "`*_~[]<>|&"
+    return "".join(
+        "\\" + char if char in markup or (
+            char == "\\" and index + 1 < len(note) and note[index + 1] in string.punctuation
+        ) else char
+        for index, char in enumerate(note)
+    )
+
+
 def render_report(measurements: list[Measurement], iterations: int, rust_build: str) -> str:
     lines = [
         "# Benchmark Metrics Report",
@@ -309,7 +326,7 @@ def render_report(measurements: list[Measurement], iterations: int, rust_build: 
         else:
             metrics = ("N/A",) * 4
         cells = (item.adapter, item.case, str(item.bytes_in), *metrics,
-                 item.status, item.note.replace("|", "\\|"))
+                 item.status, escape_note_cell(item.note))
         lines.append("| " + " | ".join(cells) + " |")
 
     successful = [item for item in measurements if item.status == "ok"]
