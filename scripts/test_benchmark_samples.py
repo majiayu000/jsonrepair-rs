@@ -78,6 +78,35 @@ class BenchmarkSampleTests(unittest.TestCase):
                 if expected == "error":
                     self.assertEqual(row.note, "output is not valid JSON")
 
+    def test_validator_limit_marks_only_the_unmeasured_case(self):
+        # Model a platform-dependent decoder limit without assuming a stack size.
+        marker = '"fixture"'
+        original_loads = report.json.loads
+
+        def validate(value, **kwargs):
+            if value == marker:
+                raise RecursionError("fixture validator limit")
+            return original_loads(value, **kwargs)
+
+        cases = [report.Case("before", "{}"), report.Case("limited", marker),
+                 report.Case("after", "{}")]
+        command = [sys.executable, "-c", "import sys; sys.stdout.write(sys.stdin.read())"]
+        adapter = report.Adapter("llm-json", command, True, "")
+        for warmups in ("0", "1"):
+            argv = ["benchmark_report.py", "--adapters", "llm-json",
+                    "--warmups", warmups, "--iterations", "1"]
+            out = io.StringIO()
+            with self.subTest(warmups=warmups), patch.object(sys, "argv", argv), \
+                    patch.object(report, "build_cases", return_value=cases), \
+                    patch.dict(report.ADAPTER_FACTORIES, {"llm-json": lambda _: adapter}), \
+                    patch.object(report.json, "loads", side_effect=validate), redirect_stdout(out):
+                self.assertEqual(report.main(), 0)
+                rows = [line for line in out.getvalue().splitlines() if line.startswith("| llm-json |")]
+                self.assertEqual(len(rows), 3)
+                self.assertIn(" | ok | ", rows[0])
+                self.assertIn("| N/A | N/A | N/A | N/A | error | output exceeds JSON validator nesting limit |", rows[1])
+                self.assertIn(" | ok | ", rows[2])
+
     def test_cli_row_uses_measured_latencies_and_utf8_input_bytes(self):
         # Warmup: 8 s. Measured: 125, 1000, 250, 500 ms (median: 375 ms).
         ticks = [0, 8, 8, 8.125, 8.125, 9.125, 9.125, 9.375, 9.375, 9.875]
