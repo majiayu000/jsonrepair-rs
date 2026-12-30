@@ -234,6 +234,10 @@ def run_case(adapter: Adapter, case: Case, warmups: int, iterations: int, timeou
                        parse_constant=reject_non_json_constant)
         except UnicodeDecodeError:
             return empty_measurement(adapter, case, iterations, "error", "output is not valid UTF-8")
+        except RecursionError:
+            # The host decoder cannot decide validity at this nesting depth.
+            return empty_measurement(adapter, case, iterations, "error",
+                                     "output exceeds JSON validator nesting limit")
         except ValueError:
             return empty_measurement(adapter, case, iterations, "error", "output is not valid JSON")
         if index >= warmups:
