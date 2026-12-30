@@ -171,7 +171,8 @@ ADAPTER_FACTORIES = {
         name="jsonrepair-rs",
         command=[str(local_bin)],
         available=local_bin.exists(),
-        note=f"{local_bin} does not exist",
+        # POSIX paths can contain newlines or undecodable bytes (surrogateescape).
+        note=f"{str(local_bin)!r} does not exist",
     ),
     "llm-json": llm_json_adapter,
     "python-json-repair": lambda _: Adapter(
