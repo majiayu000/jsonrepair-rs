@@ -9,26 +9,28 @@ The current checked-in report is
 
 ## Generate A Report
 
-Run the local crate plus any available optional competitors:
+From the repository root, check the local Rust CLI against the fixtures:
 
 ```bash
 python3 scripts/compare_competitors.py \
-  --adapters jsonrepair-rs,js-jsonrepair,python-json-repair,llm-json \
-  --output docs/reports/competitor-comparison.md
+  --adapters jsonrepair-rs --fail-on-difference \
+  --output target/reports/parity-local.md
 ```
 
-The script always supports the `jsonrepair-rs` adapter. Other adapters are
-optional:
+This builds the local CLI and leaves the checked-in comparison unchanged. For
+a cross-library run, add only the adapters you intend to run to `--adapters`.
 
 | Adapter | Source | Requirement |
 | --- | --- | --- |
 | `jsonrepair-rs` | This repository's CLI | `cargo build --bin jsonrepair` |
-| `js-jsonrepair` | `josdejong/jsonrepair` | `npx` |
+| `js-jsonrepair` | `josdejong/jsonrepair` | `npx` on `PATH`; see below |
 | `python-json-repair` | Python `json-repair` | importable `json_repair` package |
 | `llm-json` | Rust `llm_json` | `llm_json` binary on `PATH` |
 
-Missing optional adapters are reported as `skipped` instead of failing the
-report.
+A missing adapter prerequisite yields `skipped`. The JavaScript adapter checks
+only for `npx`, then runs `npx --yes jsonrepair` without specifying a version.
+If the package is missing locally, npm can fetch it into its cache and run it
+without asking. If that command fails on a case, the status is `error`.
 
 ## Report Statuses
 
