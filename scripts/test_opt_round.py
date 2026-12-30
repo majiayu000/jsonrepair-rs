@@ -80,6 +80,24 @@ class OptimizationGateTests(unittest.TestCase):
             env=self.env if env is None else env, capture_output=True, text=True, timeout=20,
         )
 
+    def test_scratch_directories_cannot_supply_a_baseline(self):
+        active = self.root / "criterion"
+        bench = active / BENCHMARKS[-1]
+        for name in ("new", "change"):
+            (bench / name).mkdir(parents=True)
+            (bench / name / "estimates.json").write_bytes(b"old estimate")
+        aliases = ("new", "change", "./new", "change/", str(bench / "new"))
+        for baseline in aliases:
+            with self.subTest(baseline=baseline):
+                run = self.gate("--baseline", baseline, "--save-report",
+                                env={**self.env, "CRITERION_HOME": str(active)})
+                self.assertEqual(run.returncode, 1, (run.stdout, run.stderr))
+                self.assertIn("--baseline must name a saved baseline", run.stderr)
+                self.assertFalse((self.fixtures / "pass-count").exists())
+                self.assertFalse((self.root / ".omx").exists())
+        for name in ("new", "change"):
+            self.assertEqual((bench / name / "estimates.json").read_bytes(), b"old estimate")
+
     def test_gate_reads_active_criterion_estimates_not_stale_default(self):
         # Stale estimates say every benchmark improved. The active output
         # directory contains unchanged estimates, so strict mode must fail.
