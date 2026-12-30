@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -456,7 +457,7 @@ def render_report(
             result = by_case[(case.name, adapter)]
             cells.append(format_result(result))
         lines.append(
-            f"| `{case.name}` | `{case.category}` | `{case.source}` | "
+            f"| {case_cell(case.name)} | {case_cell(case.category)} | {case_cell(case.source)} | "
             + " | ".join(cells)
             + " |"
         )
@@ -474,6 +475,22 @@ def render_report(
         ]
     )
     return "\n".join(lines) + "\n"
+
+
+def case_cell(value: str) -> str:
+    """Keep every fixture label inside one GitHub Markdown table cell."""
+    spans = []
+    for line in value.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if not line:
+            spans.append("")
+            continue
+        fence = "`" * (1 + max(map(len, re.findall(r"`+", line)), default=0))
+        # Padding keeps edge backticks separate from the fence. CommonMark
+        # removes exactly one padding space per side except for all-space spans.
+        needs_pad = line.startswith(("`", " ")) or line.endswith(("`", " "))
+        pad = " " if needs_pad and line.strip(" ") else ""
+        spans.append(f"{fence}{pad}{escape_cell(line)}{pad}{fence}")
+    return "<br>".join(spans)
 
 
 def format_result(result: Result) -> str:
