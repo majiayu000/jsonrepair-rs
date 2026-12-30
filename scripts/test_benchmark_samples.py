@@ -101,6 +101,32 @@ class BenchmarkSampleTests(unittest.TestCase):
         self.assertIn("| llm-json | unicode | 196610 | 375.000 | 125.000 | 1000.000 | 0.50 | ok |  |",
                       out.getvalue().splitlines())
 
+    def test_cli_marks_missing_and_failed_measurements_as_unmeasured(self):
+        case = report.Case("fixture", "{}")
+        skipped = report.Adapter("llm-json", ["absent"], False, "not installed")
+        failed = report.Adapter("jsonrepair-rs", ["fixture"], True, "")
+        replies = [SimpleNamespace(returncode=0, stdout=b"{}", stderr=b""),
+                   SimpleNamespace(returncode=7, stdout=b"", stderr=b"sample failed")]
+        args = ["benchmark_report.py", "--adapters", "llm-json,jsonrepair-rs",
+                "--no-build-local", "--warmups", "0", "--iterations", "2"]
+        out = io.StringIO()
+        with patch.object(sys, "argv", args), \
+                patch.object(report, "build_cases", return_value=[case]), \
+                patch.dict(report.ADAPTER_FACTORIES, {"llm-json": lambda _: skipped,
+                                                      "jsonrepair-rs": lambda _: failed}), \
+                patch.object(report.subprocess, "run", side_effect=replies) as run, \
+                patch.object(report, "rust_version", return_value="fixture"), \
+                patch.object(report, "python_repair_version", return_value="fixture"), \
+                patch.object(report.platform, "platform", return_value="fixture"), \
+                patch.object(report.platform, "processor", return_value="fixture"), redirect_stdout(out):
+            self.assertEqual(report.main(), 0)
+        self.assertEqual(run.call_count, 2)
+        body = out.getvalue()
+        self.assertIn("| llm-json | fixture | 2 | N/A | N/A | N/A | N/A | skipped | not installed |", body)
+        self.assertIn("| jsonrepair-rs | fixture | 2 | N/A | N/A | N/A | N/A | error | sample failed |", body)
+        self.assertIn("Requested iterations per adapter/case: `2`", body)
+        self.assertNotIn("## Current Hotspots", body)
+
     def test_valid_counts_match_recorded_samples(self):
         for warmups, iterations in ((0, 1), (1, 3), (3, 30)):
             argv = ["benchmark_report.py", "--warmups", str(warmups), "--iterations", str(iterations)]
