@@ -176,6 +176,34 @@ class ComparisonCorpusTests(unittest.TestCase):
 
 
 class CorpusShapeTests(unittest.TestCase):
+    def test_invalid_divergence_metadata_cannot_pass_preflight(self):
+        case = ComparisonCorpusTests.case("fixture", "{}")
+        for value in (False, [], "different", {}, {"name": "expected"},
+                      {"reason": "different"}, {"name": 3, "reason": "different"},
+                      {"name": "expected", "reason": False}):
+            document = {"schema_version": 1, "cases": [{**case, "divergence": value}]}
+            err = io.StringIO()
+            with self.subTest(value=value), \
+                    patch.object(sys, "argv", ["compare_competitors.py", "--fail-on-difference",
+                                               "--output", "fixture-report.md"]), \
+                    patch.object(Path, "read_text", return_value=json.dumps(document)), \
+                    patch.object(report, "build_adapters") as setup, \
+                    patch.object(Path, "write_text") as write, redirect_stderr(err):
+                self.assertEqual(report.main(), 2)
+                self.assertIn("divergence must be null or an object", err.getvalue())
+                setup.assert_not_called()
+                write.assert_not_called()
+
+    def test_missing_null_and_documented_divergence_are_accepted(self):
+        case = ComparisonCorpusTests.case("fixture", "{}")
+        valid = {"name": "intentional", "reason": "compatibility", "extra": True}
+        for fields in ({}, {"divergence": None}, {"divergence": valid}):
+            document = {"schema_version": 1, "cases": [{**case, **fields}]}
+            with self.subTest(fields=fields), \
+                    patch.object(Path, "read_text", return_value=json.dumps(document)):
+                self.assertEqual(report.load_cases(Path("fixture.json"))[0].divergence,
+                                 fields.get("divergence"))
+
     def test_checked_in_corpus_is_reportable(self):
         self.assertTrue(report.load_cases(report.CORPUS_PATH))
 
