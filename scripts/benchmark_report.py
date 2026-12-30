@@ -158,6 +158,14 @@ def build_cases() -> list[Case]:
     ]
 
 
+def llm_json_adapter(_: Path) -> Adapter:
+    # run_case changes cwd to ROOT. Keep the executable selected from the
+    # caller's PATH even when its entry is relative.
+    found = shutil.which("llm_json")
+    return Adapter("llm-json", [str(Path(found).absolute())] if found else ["llm_json"],
+                   found is not None, "llm_json not found on PATH")
+
+
 ADAPTER_FACTORIES = {
     "jsonrepair-rs": lambda local_bin: Adapter(
         name="jsonrepair-rs",
@@ -165,12 +173,7 @@ ADAPTER_FACTORIES = {
         available=local_bin.exists(),
         note=f"{local_bin} does not exist",
     ),
-    "llm-json": lambda _: Adapter(
-        name="llm-json",
-        command=["llm_json"],
-        available=shutil.which("llm_json") is not None,
-        note="llm_json not found on PATH",
-    ),
+    "llm-json": llm_json_adapter,
     "python-json-repair": lambda _: Adapter(
         name="python-json-repair",
         command=[sys.executable, "-m", "json_repair"],
