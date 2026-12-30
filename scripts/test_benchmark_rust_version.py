@@ -22,6 +22,7 @@ class RustVersionTests(unittest.TestCase):
             env = dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"])
             output = root / "benchmark.md"
             for probe, expected in (
+                ("pwd -P", str(report.ROOT.resolve())),
                 ("printf 'rustc fixture'; printf '\\377' >&2", "rustc fixture"),
                 ("printf '\\377'", "unavailable"),
                 ("printf '  '", "unavailable"),
@@ -34,7 +35,7 @@ class RustVersionTests(unittest.TestCase):
                     run = subprocess.run(
                         [sys.executable, report.__file__, "--adapters", "llm-json",
                          "--iterations", "1", "--warmups", "0", "--output", str(output)],
-                        env=env, capture_output=True, text=True, timeout=15,
+                        cwd=root, env=env, capture_output=True, text=True, timeout=15,
                     )
                     self.assertEqual(run.returncode, 0, run.stderr)
                     body = output.read_text(encoding="utf-8")

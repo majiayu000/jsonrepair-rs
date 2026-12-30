@@ -343,7 +343,7 @@ def rust_version() -> str:
     try:
         # This is optional metadata collected after the timed cases. Ignore
         # unrelated diagnostics, and do not wait indefinitely for a toolchain.
-        result = subprocess.run(["rustc", "--version"], stdout=subprocess.PIPE,
+        result = subprocess.run(["rustc", "--version"], cwd=ROOT, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, check=True, timeout=5)
         version = result.stdout.decode("utf-8").strip()
         return version.splitlines()[0] if version else "unavailable"
