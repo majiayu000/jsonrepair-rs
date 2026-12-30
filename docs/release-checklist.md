@@ -14,17 +14,28 @@ This checklist is for preparing and validating a crates.io release.
 
 ## Validate
 
-Run the CI-equivalent checks:
+From the repository root, run the stable Linux `check` job's commands. The
+subshell stops on the first failure and leaves your shell options unchanged.
 
 ```bash
-RUSTFLAGS="-Dwarnings" cargo check --all-targets
-cargo fmt --all -- --check
-cargo clippy --all-targets --all-features -- -D warnings
-cargo test --all-targets
-cargo test --all-targets --all-features
-cargo doc --no-deps
-cargo package --allow-dirty
+(
+  set -e
+  RUSTFLAGS="-Dwarnings" cargo check --all-targets
+  cargo fmt --all -- --check
+  cargo clippy --all-targets --all-features -- -D warnings
+  cargo test --all-targets
+  cargo test --all-targets --all-features
+  cargo test --locked --features serde,serde_json/arbitrary_precision --test serde_tests
+  cargo doc --no-deps
+  cargo package --allow-dirty
+  python3 -m unittest discover -s scripts -p 'test_*.py'
+)
 ```
+
+Before publishing, verify that `check`, `msrv`, and `windows-content` in the
+[CI workflow](../.github/workflows/ci.yml) passed on the revision being
+released. The commands above do not exercise the minimum Rust version or run
+the Windows tests on Windows.
 
 Run the publish dry run before publishing:
 
