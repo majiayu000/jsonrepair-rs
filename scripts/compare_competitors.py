@@ -172,6 +172,15 @@ def load_cases(path: Path) -> list[Case]:
         if name in names:
             raise ValueError(f"duplicate parity case name {name!r} in {path}")
         names.add(name)
+        divergence = raw.get("divergence")
+        if divergence is not None and (
+            not isinstance(divergence, dict)
+            or not all(isinstance(divergence.get(key), str) for key in ("name", "reason"))
+        ):
+            raise ValueError(
+                f"parity case {name!r} divergence must be null or an object "
+                f"with string name and reason in {path}"
+            )
         target = raw.get(TARGET_FIELD)
         if not isinstance(target, str):
             raise ValueError(f"parity case {name!r} requires an expected JSON string in {path}")
@@ -197,7 +206,7 @@ def load_cases(path: Path) -> list[Case]:
                 source=raw["source"],
                 input=raw["input"],
                 target=target,
-                divergence=raw.get("divergence"),
+                divergence=divergence,
             )
         )
     return cases

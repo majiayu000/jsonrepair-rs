@@ -20,6 +20,13 @@ def command(*args):
     return subprocess.check_output(args, cwd=ROOT, text=True).strip()
 
 
+def unique_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate object member in memory-probe output")
+    return obj
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
@@ -75,7 +82,7 @@ def main():
             # One untimed warmup validates full content before measuring to a sink.
             repaired = subprocess.check_output(invocation)
             # Validation is part of the experiment, even under python -O.
-            if json.loads(repaired.decode("utf-8")) != expected:
+            if json.loads(repaired.decode("utf-8"), object_pairs_hook=unique_object) != expected:
                 raise AssertionError((name, mode))
             for repetition in range(1, 4):
                 with open("/dev/null", "wb") as sink:
