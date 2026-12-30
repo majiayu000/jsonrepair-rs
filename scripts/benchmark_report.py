@@ -289,25 +289,20 @@ def render_report(measurements: list[Measurement], iterations: int, rust_build: 
         f"Rust: `{rust_version()}`",
         f"Rust adapter: {rust_build}",
         "",
-        f"Measured iterations per adapter/case: `{iterations}`",
+        f"Requested iterations per adapter/case: `{iterations}`",
         "",
         "| Adapter | Case | Input bytes | Median ms | Min ms | Max ms | Throughput MiB/s | Status | Note |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |",
     ]
     for item in measurements:
-        lines.append(
-            "| {adapter} | {case} | {bytes_in} | {median:.3f} | {min_ms:.3f} | {max_ms:.3f} | {throughput:.2f} | {status} | {note} |".format(
-                adapter=item.adapter,
-                case=item.case,
-                bytes_in=item.bytes_in,
-                median=item.median_ms,
-                min_ms=item.min_ms,
-                max_ms=item.max_ms,
-                throughput=item.throughput_mib_s,
-                status=item.status,
-                note=item.note.replace("|", "\\|"),
-            )
-        )
+        if item.status == "ok":
+            metrics = (f"{item.median_ms:.3f}", f"{item.min_ms:.3f}",
+                       f"{item.max_ms:.3f}", f"{item.throughput_mib_s:.2f}")
+        else:
+            metrics = ("N/A",) * 4
+        cells = (item.adapter, item.case, str(item.bytes_in), *metrics,
+                 item.status, item.note.replace("|", "\\|"))
+        lines.append("| " + " | ".join(cells) + " |")
 
     successful = [item for item in measurements if item.status == "ok"]
     if successful:
