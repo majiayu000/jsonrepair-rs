@@ -2,6 +2,7 @@
 
 import io
 import json
+import subprocess
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -54,6 +55,25 @@ class WarmupTests(unittest.TestCase):
 
 class ProbeArtifactTests(unittest.TestCase):
     def test_hash_warmups_and_measurements_use_the_release_example_reported_by_cargo(self):
+        self.check_report(lambda *args: "fixture", ["fixture", "fixture"])
+
+    def test_unavailable_load_cannot_discard_measurements(self):
+        for start, end in (
+            (FileNotFoundError("uptime"), "after"),
+            ("before", subprocess.CalledProcessError(1, ["uptime"])),
+            (UnicodeError("bad load text"), FileNotFoundError("uptime")),
+        ):
+            with self.subTest(start=start, end=end):
+                load = Mock(side_effect=[start, end])
+
+                def command(*args):
+                    return load() if args == ("uptime",) else "fixture"
+
+                expected = [v if isinstance(v, str) else None for v in (start, end)]
+                self.check_report(command, expected)
+                self.assertEqual(load.call_count, 2)
+
+    def check_report(self, command, expected_load):
         # A stale probe may still exist under the old default target path.
         root = Path.cwd().resolve()
         chosen = root / "custom target" / "release" / "examples" / "memory_probe"
@@ -89,7 +109,7 @@ class ProbeArtifactTests(unittest.TestCase):
         with patch.object(report, "ROOT", root), \
                 patch("sys.argv", ["memory_report.py", "--output", "fixture"]), \
                 patch.object(report.platform, "system", return_value="Darwin"), \
-                patch.object(report, "command", return_value="fixture"), \
+                patch.object(report, "command", side_effect=command), \
                 patch.object(report.math, "ceil", return_value=1), \
                 patch.object(report.subprocess, "run", side_effect=run), \
                 patch.object(report.subprocess, "check_output", side_effect=warmup), \
@@ -109,7 +129,11 @@ class ProbeArtifactTests(unittest.TestCase):
         self.assertEqual(hashes, [chosen])
         self.assertEqual(warmups, [str(chosen)] * 18)
         self.assertEqual(measurements, [str(chosen)] * 54)
-        self.assertEqual(json.loads(artifacts["metadata.json"])["binary_sha256"],
+        self.assertEqual(len(json.loads(artifacts["results.json"])), 54)
+        self.assertIn("public-heading", artifacts["table.md"])
+        metadata = json.loads(artifacts["metadata.json"])
+        self.assertEqual([metadata["load_at_start"], metadata["load_at_end"]], expected_load)
+        self.assertEqual(metadata["binary_sha256"],
                          report.hashlib.sha256(b"chosen probe").hexdigest())
 
 

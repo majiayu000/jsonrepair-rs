@@ -20,6 +20,14 @@ def command(*args):
     return subprocess.check_output(args, cwd=ROOT, text=True).strip()
 
 
+def optional_load():
+    # Host load is context, not a sample or the identity of the measured probe.
+    try:
+        return command("uptime")
+    except (OSError, subprocess.CalledProcessError, UnicodeError):
+        return None
+
+
 def unique_object(pairs):
     obj = dict(pairs)
     if len(obj) != len(pairs):
@@ -61,7 +69,7 @@ def main():
         "python": platform.python_version(), "os": command("sw_vers"),
         "machine": platform.machine(), "cpu": command("sysctl", "-n", "machdep.cpu.brand_string"),
         "memory_bytes": command("sysctl", "-n", "hw.memsize"),
-        "load_at_start": command("uptime"), "tool": "/usr/bin/time -lp (Apple OS bundled)",
+        "load_at_start": optional_load(), "tool": "/usr/bin/time -lp (Apple OS bundled)",
         "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
         "repeats": 3, "warmups": 1,
         "policy": "preserve_comment_markers=true, decode_unquoted_escapes=true, no byte limit",
@@ -98,7 +106,7 @@ def main():
                              "peak_rss_bytes": rss, "time_real_seconds": real,
                              "elapsed_seconds": wall_seconds,
                              "command": ["/usr/bin/time", "-lp", *invocation]})
-    metadata["load_at_end"] = command("uptime")
+    metadata["load_at_end"] = optional_load()
     (output / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
     (output / "results.json").write_text(json.dumps(rows, indent=2) + "\n")
     lines = ["| Case | Input bytes | Mode | Peak RSS MiB (median; min–max) | Wall ms (median; min–max) |",
