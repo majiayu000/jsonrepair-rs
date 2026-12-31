@@ -30,6 +30,8 @@ jobs:
       - run: cargo test --all-targets
       - run: cargo test --all-targets --all-features
       - run: cargo test --locked --features serde,serde_json/arbitrary_precision --test serde_tests
+      # The fuzz oracle is in a separate Cargo package, outside root --all-targets.
+      - run: cargo test --locked --manifest-path fuzz/Cargo.toml --lib
       - run: cargo doc --no-deps
       - run: cargo package --allow-dirty
       # Benchmark scripts: unit tests only, no adapters or benchmarks run.
