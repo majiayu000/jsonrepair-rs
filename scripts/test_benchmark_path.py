@@ -1,4 +1,5 @@
 """Exercise report output with POSIX paths that aren't printable UTF-8."""
+import errno
 import os
 import shutil
 import subprocess
@@ -19,8 +20,19 @@ class BenchmarkPathTests(unittest.TestCase):
             for dirname in (os.fsdecode(b"checkout-\xff"), "line\nbreak", "café"):
                 with self.subTest(dirname=dirname):
                     root = base / dirname
+                    try:
+                        root.mkdir()
+                    except OSError as exc:
+                        # APFS rejects undecodable byte names. Keep the original
+                        # byte-path case wherever supported; otherwise exercise
+                        # the same repr escaping with a valid control character.
+                        if exc.errno != errno.EILSEQ or dirname != os.fsdecode(b"checkout-\xff"):
+                            raise
+                        dirname = "checkout-\x01"
+                        root = base / dirname
+                        root.mkdir()
                     scripts = root / "scripts"
-                    scripts.mkdir(parents=True)
+                    scripts.mkdir()
                     for name in ("benchmark_report.py", "report_args.py", "local_cli.py"):
                         shutil.copyfile(Path(__file__).with_name(name), scripts / name)
                     output = base / "report.md"
