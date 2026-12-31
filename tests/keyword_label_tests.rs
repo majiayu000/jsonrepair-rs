@@ -49,3 +49,28 @@ fn keyword_neighbors_still_start_separate_values() {
         assert_eq!(jsonrepair(input).unwrap(), expected, "{input:?}");
     }
 }
+
+#[test]
+fn preserved_slashes_stay_with_keyword_prefixed_labels() {
+    let options = RepairOptions::new().with_preserve_comment_markers(true);
+    for (input, expected) in [
+        ("[true//docs]", r#"["true//docs"]"#),
+        ("[false/*old*/,null]", r#"["false/*old*/",null]"#),
+        ("{path:None/archive}", r#"{"path":"None/archive"}"#),
+        ("callback(NaN/raw,2)", r#"["NaN/raw",2]"#),
+        ("[true,/a,b/g]", r#"[true,"/a,b/g"]"#),
+        ("[false,true,null]", "[false,true,null]"),
+    ] {
+        let repaired = jsonrepair_with_options(input, options).unwrap();
+        assert_eq!(repaired, expected, "{input:?}");
+        assert_eq!(
+            jsonrepair_with_options(&repaired, RepairOptions::strict()).unwrap(),
+            repaired
+        );
+    }
+    assert_eq!(jsonrepair("[false/*old*/,null]").unwrap(), "[false,null]");
+    assert_eq!(
+        jsonrepair("[true//docs\n,false]").unwrap(),
+        "[true\n,false]"
+    );
+}

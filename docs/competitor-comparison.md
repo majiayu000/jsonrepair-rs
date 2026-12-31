@@ -9,26 +9,28 @@ The current checked-in report is
 
 ## Generate A Report
 
-Run the local crate plus any available optional competitors:
+From the repository root, check the local Rust CLI against the fixtures:
 
 ```bash
 python3 scripts/compare_competitors.py \
-  --adapters jsonrepair-rs,js-jsonrepair,python-json-repair,llm-json \
-  --output docs/reports/competitor-comparison.md
+  --adapters jsonrepair-rs --fail-on-difference \
+  --output target/reports/parity-local.md
 ```
 
-The script always supports the `jsonrepair-rs` adapter. Other adapters are
-optional:
+This builds the local CLI and leaves the checked-in comparison unchanged. For
+a cross-library run, add only the adapters you intend to run to `--adapters`.
 
 | Adapter | Source | Requirement |
 | --- | --- | --- |
 | `jsonrepair-rs` | This repository's CLI | `cargo build --bin jsonrepair` |
-| `js-jsonrepair` | `josdejong/jsonrepair` | `npx` |
+| `js-jsonrepair` | `josdejong/jsonrepair` | `npx` on `PATH`; see below |
 | `python-json-repair` | Python `json-repair` | importable `json_repair` package |
 | `llm-json` | Rust `llm_json` | `llm_json` binary on `PATH` |
 
-Missing optional adapters are reported as `skipped` instead of failing the
-report.
+A missing adapter prerequisite yields `skipped`. The JavaScript adapter checks
+only for `npx`, then runs `npx --yes jsonrepair` without specifying a version.
+If the package is missing locally, npm can fetch it into its cache and run it
+without asking. If that command fails on a case, the status is `error`.
 
 ## Report Statuses
 
@@ -44,9 +46,18 @@ For semantic comparisons, distinct object names may appear in any order.
 When a name is repeated, its number of occurrences and their value order must
 match. For example, `{"a":1,"a":2}` does not match `{"a":2}`.
 
-Use `--fail-on-difference` when the report is part of a manual compatibility
-gate. Do not add that mode to normal CI unless the competitor toolchain is
-pinned and installed by the workflow.
+`--fail-on-difference` exits 1 for a difference or an error from an available
+adapter. Skipped adapters do not fail it: a report with only skipped rows
+exits 0 and establishes no compatibility. For a required CLI, check it is
+installed before generating the report. For example:
+
+```sh
+command -v llm_json >/dev/null &&
+  python3 scripts/compare_competitors.py --adapters llm-json --fail-on-difference
+```
+
+For the local Rust CLI, select `--adapters jsonrepair-rs` and leave the default
+build enabled. Pin required competitor toolchains before using a report in CI.
 
 ## Adding Cases
 

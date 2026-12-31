@@ -13,6 +13,9 @@ readme = "README.md"
 rust-version = "1.70"
 exclude = ["docs/assets/*"]
 
+[package.metadata.docs.rs]
+features = ["serde"]
+
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }

@@ -13,8 +13,15 @@ import memory_report as report
 class WarmupTests(unittest.TestCase):
     def test_rejects_bad_warmup_before_timing_even_when_optimized(self):
         script = Path(__file__).with_name("memory_report.py")
+        matching = '{"plan":"# Markdown heading"}'
+        # Last-value-wins decoding can hide extra probe output, even when the
+        # same decoded name is spelled differently in the JSON.
+        duplicates = (rb'{"pl\u0061n":"discarded","plan":"# Markdown heading"}',
+                      b'{"plan":"# Markdown heading","plan":"# Markdown heading"}')
         for optimization in (0, 1, 2):
-            for output in (b'{"plan":"wrong"}', b'{"plan":'):
+            for output in (b'{"plan":"wrong"}', b'{"plan":',
+                           matching.encode("utf-16-le"), matching.encode("utf-16-be"),
+                           matching.encode("utf-32-le"), matching.encode("utf-32-be"), *duplicates):
                 with self.subTest(optimization=optimization, output=output):
                     env = {"__name__": "memory_report", "__file__": str(script)}
                     exec(compile(script.read_text(encoding="utf-8"), str(script), "exec",
@@ -35,8 +42,11 @@ class WarmupTests(unittest.TestCase):
                             patch.object(Path, "mkdir"), patch.object(Path, "write_bytes"):
                         with self.assertRaises((AssertionError, ValueError)) as caught:
                             env["main"]()
-                    if output.endswith(b"}"):
+                    if output == b'{"plan":"wrong"}':
                         self.assertEqual(caught.exception.args, (("public-heading", "string"),))
+                    elif output in duplicates:
+                        self.assertIsInstance(caught.exception, ValueError)
+                        self.assertIn("duplicate object member", str(caught.exception))
                     else:
                         self.assertIsInstance(caught.exception, json.JSONDecodeError)
                     timer.assert_not_called()

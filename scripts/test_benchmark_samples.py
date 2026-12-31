@@ -3,7 +3,7 @@
 import io
 import sys
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -77,6 +77,84 @@ class BenchmarkSampleTests(unittest.TestCase):
                 self.assertEqual(row.status, expected)
                 if expected == "error":
                     self.assertEqual(row.note, "output is not valid JSON")
+
+    def test_validator_limit_marks_only_the_unmeasured_case(self):
+        # Model a platform-dependent decoder limit without assuming a stack size.
+        marker = '"fixture"'
+        original_loads = report.json.loads
+
+        def validate(value, **kwargs):
+            if value == marker:
+                raise RecursionError("fixture validator limit")
+            return original_loads(value, **kwargs)
+
+        cases = [report.Case("before", "{}"), report.Case("limited", marker),
+                 report.Case("after", "{}")]
+        command = [sys.executable, "-c", "import sys; sys.stdout.write(sys.stdin.read())"]
+        adapter = report.Adapter("llm-json", command, True, "")
+        for warmups in ("0", "1"):
+            argv = ["benchmark_report.py", "--adapters", "llm-json",
+                    "--warmups", warmups, "--iterations", "1"]
+            out = io.StringIO()
+            with self.subTest(warmups=warmups), patch.object(sys, "argv", argv), \
+                    patch.object(report, "build_cases", return_value=cases), \
+                    patch.dict(report.ADAPTER_FACTORIES, {"llm-json": lambda _: adapter}), \
+                    patch.object(report.json, "loads", side_effect=validate), redirect_stdout(out):
+                self.assertEqual(report.main(), 0)
+                rows = [line for line in out.getvalue().splitlines() if line.startswith("| llm-json |")]
+                self.assertEqual(len(rows), 3)
+                self.assertIn(" | ok | ", rows[0])
+                self.assertIn("| N/A | N/A | N/A | N/A | error | output exceeds JSON validator nesting limit |", rows[1])
+                self.assertIn(" | ok | ", rows[2])
+
+    def test_cli_row_uses_measured_latencies_and_utf8_input_bytes(self):
+        # Warmup: 8 s. Measured: 125, 1000, 250, 500 ms (median: 375 ms).
+        ticks = [0, 8, 8, 8.125, 8.125, 9.125, 9.125, 9.375, 9.375, 9.875]
+        case = report.Case("unicode", '"' + "é🦀" * 32768 + '"')  # 196610 UTF-8 bytes
+        adapter = report.Adapter("llm-json", ["fixture"], True, "")
+        reply = SimpleNamespace(returncode=0, stdout=b"{}", stderr=b"")
+        args = ["benchmark_report.py", "--adapters", "llm-json", "--warmups", "1",
+                "--iterations", "4"]
+        out = io.StringIO()
+        with patch.object(sys, "argv", args), \
+                patch.object(report, "build_cases", return_value=[case]), \
+                patch.dict(report.ADAPTER_FACTORIES, {"llm-json": lambda _: adapter}), \
+                patch.object(report.time, "perf_counter", side_effect=ticks), \
+                patch.object(report.subprocess, "run", return_value=reply) as run, \
+                patch.object(report, "rust_version", return_value="fixture"), \
+                patch.object(report, "python_repair_version", return_value="fixture"), \
+                patch.object(report.platform, "platform", return_value="fixture"), \
+                patch.object(report.platform, "processor", return_value="fixture"), redirect_stdout(out):
+            self.assertEqual(report.main(), 0)
+        self.assertEqual(run.call_count, 5)
+        self.assertIn("| llm-json | unicode | 196610 | 375.000 | 125.000 | 1000.000 | 0.50 | ok |  |",
+                      out.getvalue().splitlines())
+
+    def test_cli_marks_missing_and_failed_measurements_as_unmeasured(self):
+        case = report.Case("fixture", "{}")
+        skipped = report.Adapter("llm-json", ["absent"], False, "not installed")
+        failed = report.Adapter("jsonrepair-rs", ["fixture"], True, "")
+        replies = [SimpleNamespace(returncode=0, stdout=b"{}", stderr=b""),
+                   SimpleNamespace(returncode=7, stdout=b"", stderr=b"sample failed")]
+        args = ["benchmark_report.py", "--adapters", "llm-json,jsonrepair-rs",
+                "--no-build-local", "--warmups", "0", "--iterations", "2"]
+        out = io.StringIO()
+        with patch.object(sys, "argv", args), \
+                patch.object(report, "build_cases", return_value=[case]), \
+                patch.dict(report.ADAPTER_FACTORIES, {"llm-json": lambda _: skipped,
+                                                      "jsonrepair-rs": lambda _: failed}), \
+                patch.object(report.subprocess, "run", side_effect=replies) as run, \
+                patch.object(report, "rust_version", return_value="fixture"), \
+                patch.object(report, "python_repair_version", return_value="fixture"), \
+                patch.object(report.platform, "platform", return_value="fixture"), \
+                patch.object(report.platform, "processor", return_value="fixture"), redirect_stdout(out):
+            self.assertEqual(report.main(), 0)
+        self.assertEqual(run.call_count, 2)
+        body = out.getvalue()
+        self.assertIn("| llm-json | fixture | 2 | N/A | N/A | N/A | N/A | skipped | not installed |", body)
+        self.assertIn("| jsonrepair-rs | fixture | 2 | N/A | N/A | N/A | N/A | error | sample failed |", body)
+        self.assertIn("Requested iterations per adapter/case: `2`", body)
+        self.assertNotIn("## Current Hotspots", body)
 
     def test_valid_counts_match_recorded_samples(self):
         for warmups, iterations in ((0, 1), (1, 3), (3, 30)):

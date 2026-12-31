@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -60,7 +61,11 @@ def main() -> int:
         print(f"compare_competitors.py: {err}", file=sys.stderr)
         return 2
     adapters = build_adapters(LOCAL_BIN)
-    selected = select_adapters(args.adapters, adapters)
+    try:
+        selected = select_adapters(args.adapters, adapters)
+    except ValueError as err:
+        print(f"compare_competitors.py: --adapters: {err}", file=sys.stderr)
+        return 2
     if not selected:
         print("compare_competitors.py: --adapters requires at least one name", file=sys.stderr)
         return 2
@@ -168,9 +173,27 @@ def load_cases(path: Path) -> list[Case]:
         if name in names:
             raise ValueError(f"duplicate parity case name {name!r} in {path}")
         names.add(name)
+        divergence = raw.get("divergence")
+        if divergence is not None and (
+            not isinstance(divergence, dict)
+            or not all(isinstance(divergence.get(key), str) for key in ("name", "reason"))
+        ):
+            raise ValueError(
+                f"parity case {name!r} divergence must be null or an object "
+                f"with string name and reason in {path}"
+            )
         target = raw.get(TARGET_FIELD)
         if not isinstance(target, str):
             raise ValueError(f"parity case {name!r} requires an expected JSON string in {path}")
+        # The CLI transports input and writes Markdown as strict UTF-8.
+        # The JSON decoder also accepts escaped, unpaired UTF-16 surrogates.
+        for field in ("name", "category", "source", "input", TARGET_FIELD):
+            try:
+                raw[field].encode("utf-8")
+            except UnicodeEncodeError as err:
+                raise ValueError(
+                    f"parity case #{index} field {field!r} is not encodable as UTF-8 in {path}"
+                ) from err
         try:
             # Validate the oracle before an adapter can earn an exact match.
             # Syntax does not depend on native integer size or float precision.
@@ -184,7 +207,7 @@ def load_cases(path: Path) -> list[Case]:
                 source=raw["source"],
                 input=raw["input"],
                 target=target,
-                divergence=raw.get("divergence"),
+                divergence=divergence,
             )
         )
     return cases
@@ -434,7 +457,7 @@ def render_report(
             result = by_case[(case.name, adapter)]
             cells.append(format_result(result))
         lines.append(
-            f"| `{case.name}` | `{case.category}` | `{case.source}` | "
+            f"| {case_cell(case.name)} | {case_cell(case.category)} | {case_cell(case.source)} | "
             + " | ".join(cells)
             + " |"
         )
@@ -452,6 +475,22 @@ def render_report(
         ]
     )
     return "\n".join(lines) + "\n"
+
+
+def case_cell(value: str) -> str:
+    """Keep every fixture label inside one GitHub Markdown table cell."""
+    spans = []
+    for line in value.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if not line:
+            spans.append("")
+            continue
+        fence = "`" * (1 + max(map(len, re.findall(r"`+", line)), default=0))
+        # Padding keeps edge backticks separate from the fence. CommonMark
+        # removes exactly one padding space per side except for all-space spans.
+        needs_pad = line.startswith(("`", " ")) or line.endswith(("`", " "))
+        pad = " " if needs_pad and line.strip(" ") else ""
+        spans.append(f"{fence}{pad}{escape_cell(line)}{pad}{fence}")
+    return "<br>".join(spans)
 
 
 def format_result(result: Result) -> str:

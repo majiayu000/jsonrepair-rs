@@ -98,6 +98,23 @@ class OptimizationGateTests(unittest.TestCase):
                 self.assertEqual(run.returncode, 2, (run.stdout, run.stderr))
                 self.assertIn("unchanged: 7", run.stdout)
 
+    def test_zero_padded_rerun_counts_use_decimal(self):
+        # Omit one estimate on the last requested pass. The gate must reach
+        # that pass, so neither an arithmetic error nor octal voting can pass.
+        for path in self.estimates:
+            path.write_text(json.dumps(estimate(0.2, 0.1, 0.3)), encoding="utf-8")
+        for raw, final_pass in (("08", 9), ("010", 11)):
+            with self.subTest(raw=raw):
+                count = self.fixtures / "pass-count"
+                if count.exists():
+                    count.unlink()
+                run = self.gate("--reruns-on-regression", raw,
+                                env={**self.env, "OMIT_PASS": str(final_pass)})
+                self.assertEqual(run.returncode, 3, (run.stdout, run.stderr))
+                self.assertIn(f"Baseline Comparison pass {final_pass} ", run.stdout)
+                self.assertEqual(count.read_text(), str(final_pass))
+                self.assertNotIn("gate     :", run.stdout)
+
     def test_prior_estimate_cannot_fill_a_gap_in_any_pass(self):
         # Even a successful benchmark command may no longer emit an expected
         # case. Old data in the active directory is not a current measurement.

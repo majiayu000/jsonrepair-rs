@@ -27,9 +27,9 @@ class CargoArtifactTests(unittest.TestCase):
                     input="{}", expected="{}")
         corpus.write_text(json.dumps(dict(schema_version=1, cases=[case])), encoding="utf-8")
         bindir = self.root / "bin"
-        target = self.root / "shared target"
+        target = self.root / 'shared "target"'
         self.env = dict(os.environ, PATH=str(bindir) + os.pathsep + os.environ["PATH"],
-                        CARGO_TARGET_DIR=str(target))
+                        CARGO_TARGET_DIR=str(target), FIXTURE_PYTHON=sys.executable)
         for profile in ("debug", "release"):
             self.executable(self.root / "target" / profile / "jsonrepair", "echo stale")
             self.executable(target / profile / "jsonrepair", "printf '{}'")
@@ -46,7 +46,8 @@ done
 if [ "$json" = yes ]; then
     echo '{"reason":"compiler-artifact","target":{"kind":["lib"],"name":"jsonrepair","src_path":"/café/src/lib.rs"},"executable":null}'
     if [ -z "${MISSING_CLI:-}" ]; then
-        printf '{"reason":"compiler-artifact","target":{"kind":["bin"],"name":"jsonrepair"},"executable":"%s/%s/jsonrepair"}\\n' "$CARGO_TARGET_DIR" "$profile"
+        path_json=$("$FIXTURE_PYTHON" -c 'import json, sys; print(json.dumps(sys.argv[1]))' "$CARGO_TARGET_DIR/$profile/jsonrepair") || exit 1
+        printf '{"reason":"compiler-artifact","target":{"kind":["bin"],"name":"jsonrepair"},"executable":%s}\\n' "$path_json"
     fi
     echo '{"reason":"build-finished","success":true}'
 fi

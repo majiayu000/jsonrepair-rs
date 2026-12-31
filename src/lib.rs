@@ -296,8 +296,10 @@ pub fn jsonrepair(input: &str) -> Result<String, JsonRepairError> {
 /// Repair a JSON string using explicit options.
 ///
 /// With default options, this behaves exactly like [`jsonrepair`]. With
-/// [`RepairOptions::strict`], valid JSON is returned unchanged and any input
-/// that would require repair returns [`JsonRepairErrorKind::StrictModeViolation`].
+/// [`RepairOptions::strict`], a successful result is identical to the input.
+/// A changed result returns [`JsonRepairErrorKind::StrictModeViolation`]. The
+/// parser can also return another error before it produces a result, even for
+/// input that forgiving mode can repair.
 /// A configured byte limit is checked before parsing and returns
 /// [`JsonRepairErrorKind::InputTooLarge`].
 pub fn jsonrepair_with_options(

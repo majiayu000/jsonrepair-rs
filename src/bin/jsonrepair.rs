@@ -64,7 +64,11 @@ fn run() -> Result<(), CliError> {
             });
     }
 
-    if let Some(path) = args.input.as_deref().filter(|path| *path != Path::new("-")) {
+    if let Some(path) = args
+        .input
+        .as_deref()
+        .filter(|path| path.as_os_str() != OsStr::new("-"))
+    {
         let mut input = File::open(path).map_err(|source| CliError::Io {
             action: format!("failed to read {}", path.display()),
             source,

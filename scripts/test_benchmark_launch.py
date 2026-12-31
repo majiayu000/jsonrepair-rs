@@ -10,6 +10,36 @@ from pathlib import Path
 
 @unittest.skipUnless(os.name == "posix", "uses executable shell fixtures")
 class AdapterLaunchTests(unittest.TestCase):
+    def test_relative_path_keeps_the_adapter_found_in_the_calling_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            caller = Path(temporary)
+            root = caller / "project"
+            scripts = root / "scripts"
+            scripts.mkdir(parents=True)
+            for name in ("benchmark_report.py", "local_cli.py", "report_args.py"):
+                shutil.copyfile(Path(__file__).with_name(name), scripts / name)
+            adapter = caller / "bin" / "llm_json"
+            adapter.parent.mkdir()
+            adapter.write_text("#!/bin/sh\nprintf '{}\\n'\n", encoding="utf-8")
+            adapter.chmod(0o755)
+
+            for shadow in (False, True):
+                if shadow:
+                    decoy = root / "bin" / "llm_json"
+                    decoy.parent.mkdir()
+                    decoy.write_text("#!/bin/sh\necho 'wrong adapter' >&2; exit 7\n", encoding="utf-8")
+                    decoy.chmod(0o755)
+                with self.subTest(project_has_decoy=shadow):
+                    run = subprocess.run(
+                        [sys.executable, str(scripts / "benchmark_report.py"), "--adapters",
+                         "llm-json", "--warmups", "0", "--iterations", "1"],
+                        cwd=caller, env={**os.environ, "PATH": "bin"},
+                        capture_output=True, text=True, timeout=20,
+                    )
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(run.stdout.count("| ok |"), 7, run.stdout)
+                    self.assertNotIn("| error |", run.stdout)
+
     def test_unlaunchable_prebuilt_adapter_does_not_discard_the_report(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
