@@ -136,6 +136,19 @@ BENCH_NAMES=(
   string_escapes_200
 )
 
+# Criterion writes the current sample to new/ before loading its reference.
+# The gate also stages change/estimates.json. Neither is a stable baseline.
+for bench in "${BENCH_NAMES[@]}"; do
+  bench_dir="$criterion_dir/$bench"
+  reference="$bench_dir/$BASELINE"
+  [[ "$BASELINE" != /* ]] || reference="$BASELINE"
+  if [[ "$BASELINE" == new || "$BASELINE" == change ||
+        "$reference" -ef "$bench_dir/new" || "$reference" -ef "$bench_dir/change" ]]; then
+    echo "Error: --baseline must name a saved baseline outside Criterion's new and change directories" >&2
+    exit 1
+  fi
+done
+
 # Criterion writes every comparison into the same <bench>/change paths.
 # Hold one reservation across staging, all reruns, the control and rollback.
 # mkdir is atomic and also works on macOS without a flock utility.
