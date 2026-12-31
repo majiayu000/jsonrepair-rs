@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.2.11 - Unreleased
+
+Release notes are in [docs/releases/v0.2.11.md](docs/releases/v0.2.11.md).
+
+### Fixed
+
+- Recognize dollar-prefixed repaired value boundaries ([#176]).
+- Preserve object members when discarding redundant comma separators ([#184]).
+- Handle bare CR between unquoted and quoted root records and preserve
+  numbers such as `1.e3` before a bare CR ([#182], [#195], [#190]).
+- Recognize regex-like records after separators and preserve literal `[`
+  in character classes ([#183], [#185]).
+- Keep embedded slashes in keyword-prefixed labels when preserving comment
+  markers ([#186]).
+- Skip redundant separators after omitted ellipses in arrays and objects
+  ([#191]).
+- CLI: only the literal `-` operand selects stdin; `-- -/` is a path ([#197]).
+
+### Performance
+
+- Cache the schema precision feature probe and reduce temporary decimal
+  allocations during schema-guided number correction ([#174], [#175]).
+
+### Documentation and maintenance
+
+- Include optional Serde APIs in docs.rs builds ([#188]).
+- Validate typed fallback results after either parse path ([#171]).
+- Reject duplicate parity corpus metadata fields ([#177]).
+- Classify non-runnable prebuilt comparison adapters as unavailable ([#187]).
+- Restore issue and PR links in the historical 0.2.8 release notes ([#207]).
+- Update file examples, parity checks, benchmark reports and contributor
+  tooling. See the candidate notes for the full list.
+
+### Compatibility
+
+- No public API, dependency requirement or feature flag changes. The core
+  library and CLI still target Rust 1.70. Strict success preserves the
+  input. Parsing can fail before comparison ([#204]); some redundant
+  object separator errors change kind or position.
+
+[#171]: https://github.com/majiayu000/jsonrepair-rs/pull/171
+[#174]: https://github.com/majiayu000/jsonrepair-rs/pull/174
+[#175]: https://github.com/majiayu000/jsonrepair-rs/pull/175
+[#176]: https://github.com/majiayu000/jsonrepair-rs/pull/176
+[#177]: https://github.com/majiayu000/jsonrepair-rs/pull/177
+[#182]: https://github.com/majiayu000/jsonrepair-rs/pull/182
+[#183]: https://github.com/majiayu000/jsonrepair-rs/pull/183
+[#184]: https://github.com/majiayu000/jsonrepair-rs/pull/184
+[#185]: https://github.com/majiayu000/jsonrepair-rs/pull/185
+[#186]: https://github.com/majiayu000/jsonrepair-rs/pull/186
+[#187]: https://github.com/majiayu000/jsonrepair-rs/pull/187
+[#188]: https://github.com/majiayu000/jsonrepair-rs/pull/188
+[#190]: https://github.com/majiayu000/jsonrepair-rs/pull/190
+[#191]: https://github.com/majiayu000/jsonrepair-rs/pull/191
+[#195]: https://github.com/majiayu000/jsonrepair-rs/pull/195
+[#197]: https://github.com/majiayu000/jsonrepair-rs/pull/197
+[#204]: https://github.com/majiayu000/jsonrepair-rs/pull/204
+[#207]: https://github.com/majiayu000/jsonrepair-rs/pull/207
+
 ## 0.2.10 - 2026-12-28
 
 Release notes are in [docs/releases/v0.2.10.md](docs/releases/v0.2.10.md).
