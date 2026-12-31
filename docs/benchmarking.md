@@ -50,11 +50,16 @@ output directory for concurrently running benchmarks.
 Generate a Markdown report for local CLI timing:
 
 ```bash
-python3 -m pip install json-repair
-python3 scripts/benchmark_report.py \
-  --adapters jsonrepair-rs,python-json-repair \
-  --output docs/reports/benchmark-metrics.md
+python3 -m pip install json-repair &&
+  python3 scripts/benchmark_report.py \
+    --adapters jsonrepair-rs,python-json-repair \
+    --output target/benchmark-metrics.md
 ```
+
+This writes the latest local run under `target/` and leaves the
+[checked-in measurement](reports/benchmark-metrics.md) unchanged. Check that
+both adapters have `ok` rows for all seven cases before comparing timings;
+a completed report can include `skipped` or `error` rows.
 
 The `jsonrepair-rs` adapter is built in release mode from this checkout.
 The Python adapter runs `python3 -m json_repair` with the same stdin input.
