@@ -22,6 +22,7 @@ def build_executable(root: Path, kind: str, name: str, *, release: bool = False,
     build = subprocess.run(command, cwd=root, check=True, stdout=subprocess.PIPE, encoding="utf-8")
     # Cargo writes one JSON message per LF. Unicode line separators can be
     # literal characters inside valid JSON strings (for example source paths).
+    executables = set()
     for line in build.stdout.split("\n"):
         if not line.startswith("{"):
             continue
@@ -31,7 +32,12 @@ def build_executable(root: Path, kind: str, name: str, *, release: bool = False,
                 and target.get("name") == name
                 and target.get("kind") == [kind]
                 and message.get("executable")):
-            return Path(message["executable"])
+            executables.add(Path(message["executable"]))
+    if len(executables) > 1:
+        raise SystemExit(f"Cargo reported multiple executables for the {name} {kind} target; "
+                         "configure a single runnable Cargo build target")
+    if executables:
+        return executables.pop()
     raise SystemExit(f"Cargo did not report an executable for the {name} {kind} target")
 
 
