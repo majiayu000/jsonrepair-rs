@@ -71,3 +71,45 @@ fn numeric_phrases_at_value_end_are_not_new_fields() {
         clean
     );
 }
+
+#[test]
+fn parenthesized_feet_and_inches_in_object_values() {
+    use jsonrepair_rs::{jsonrepair_with_options, RepairOptions};
+
+    for (input, expected) in [
+        (r#"{ "height": "(5'3")" }"#, r#"{ "height": "(5'3\")" }"#),
+        (
+            r#"{"a":2,"尺寸":"(16'11")" ,"next":"ok"}"#,
+            r#"{"a":2,"尺寸":"(16'11\")" ,"next":"ok"}"#,
+        ),
+        (
+            r#"[{"x":"(5'0")","y":"(6'1")"}]"#,
+            r#"[{"x":"(5'0\")","y":"(6'1\")"}]"#,
+        ),
+    ] {
+        ok(input, expected);
+        ok(expected, expected);
+        assert!(jsonrepair_with_options(input, RepairOptions::strict()).is_err());
+        assert_eq!(
+            jsonrepair_with_options(expected, RepairOptions::strict()).unwrap(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn inch_mark_requires_a_complete_object_value() {
+    ok(r#"cb("5'3")"#, r#""5'3""#);
+    ok(r#"{"x":"(5′3″)"}"#, r#"{"x":"(5′3″)"}"#);
+    for input in [
+        r#"{"x":"53""}"#,
+        r#"{"x":"(53")"}"#,
+        r#"{"x":"('3")"}"#,
+        r#"{"x":"(5'")"}"#,
+        r#"{"x":"note (5'3")"}"#,
+        r#"{"x":"(5'3") more"}"#,
+        r#"{"x":"(5'3"/* gap */)"}"#,
+    ] {
+        assert!(jsonrepair(input).is_err(), "{input:?}");
+    }
+}
