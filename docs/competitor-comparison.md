@@ -39,15 +39,15 @@ without asking. If that command fails on a case, the status is `error`.
 | `exact` | Output matches the fixture target string exactly. |
 | `semantic` | Output parses to the same JSON value but formatting differs. |
 | `different` | Output differs semantically or cannot be parsed as JSON. |
-| `error` | The adapter returned a non-zero status or timed out. |
+| `error` | Adapter execution failed, timed out, or JSON comparison exceeded the nesting limit. |
 | `skipped` | The requested adapter was not available locally. |
 
 For semantic comparisons, distinct object names may appear in any order.
 When a name is repeated, its number of occurrences and their value order must
 match. For example, `{"a":1,"a":2}` does not match `{"a":2}`.
 
-`--fail-on-difference` exits 1 for a difference or an error from an available
-adapter. Skipped adapters do not fail it: a report with only skipped rows
+`--fail-on-difference` exits 1 for a difference or an error during a comparison
+with an available adapter. Skipped adapters do not fail it: a report with only skipped rows
 exits 0 and establishes no compatibility. For a required CLI, check it is
 installed before generating the report. For example:
 
@@ -64,8 +64,9 @@ build enabled. Pin required competitor toolchains before using a report in CI.
 Add new cases to `tests/fixtures/parity_cases.json` first. The corpus must contain
 at least one case, and each case name must be unique. Each case must be an object
 with string fields for its name, category, source, input and expected JSON. A
-malformed required field, empty corpus or duplicate name is reported with exit
-code 2 before adapters run or the report is written. Keep the target
+malformed required field, empty corpus, duplicate name or corpus/target JSON
+that exceeds the parser nesting limit is reported with exit code 2 before
+adapters run or the report is written. Keep the target
 fixture value as the `jsonrepair-rs` output. If a divergence is intentional, set the
 case's `divergence` object with a short `name` and `reason`; the Rust fixture
 test validates that metadata.

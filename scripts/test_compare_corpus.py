@@ -43,6 +43,52 @@ class DuplicateCorpusFieldTests(unittest.TestCase):
             self.assertEqual(report.load_cases(Path("fixture.json"))[0].target, target)
 
 
+class RecursionGateTests(unittest.TestCase):
+    def test_recursion_during_corpus_parse_is_a_preflight_error(self):
+        corpus = json.dumps({"schema_version": 1, "cases": [
+            dict(name="fixture", category="demo", source="synthetic", input="{}", expected="{}"),
+        ]})
+        decode = json.loads
+        for fail_call, diagnostic in (
+            (1, "parity corpus nesting exceeds parser limit"),
+            (2, "expected JSON nesting exceeds parser limit"),
+        ):
+            calls = 0
+
+            def load(*args, **kwargs):
+                nonlocal calls
+                calls += 1
+                if calls == fail_call:
+                    raise RecursionError("synthetic nesting limit")
+                return decode(*args, **kwargs)
+
+            err = io.StringIO()
+            with (
+                self.subTest(fail_call=fail_call),
+                patch.object(Path, "read_text", return_value=corpus),
+                patch.object(report.json, "loads", side_effect=load),
+                patch.object(sys, "argv", ["compare_competitors.py", "--no-build-local"]),
+                patch.object(report, "build_adapters") as build,
+                redirect_stderr(err),
+            ):
+                self.assertEqual(report.main(), 2)
+                self.assertIn(diagnostic, err.getvalue())
+                build.assert_not_called()
+
+    def test_recursion_during_comparison_is_an_explicit_error(self):
+        case = report.Case("fixture", "demo", "synthetic", "{}", "{}", None)
+        adapter = report.Adapter("fixture", "synthetic", lambda: (True, ""),
+                                 lambda: ["fixture"], lambda: "test")
+        reply = subprocess.CompletedProcess(["fixture"], 0, stdout=b"[]", stderr=b"")
+        with (
+            patch.object(report.subprocess, "run", return_value=reply),
+            patch.object(report, "same_json_value", side_effect=RecursionError("synthetic nesting limit")),
+        ):
+            result = report.run_case(adapter, case, 1)
+        self.assertEqual((result.status, result.note),
+                         ("error", "JSON comparison exceeds nesting limit"))
+
+
 class ComparisonCorpusTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -139,6 +185,52 @@ class ComparisonCorpusTests(unittest.TestCase):
         report = self.output.read_text(encoding="utf-8")
         self.assertIn("| `mismatch` | `test` | `synthetic` | different", report)
         self.assertIn("| `match` | `test` | `synthetic` | exact |", report)
+
+    def test_deep_adapter_output_keeps_the_following_case(self):
+        case = self.case("deep-output", "{}")
+        case["input"] = "[" * 10000 + "0" + "]" * 10000
+        run = self.run_report([case, self.case("next", "{}")])
+        self.assertEqual(run.returncode, 1, run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+        body = self.output.read_text(encoding="utf-8")
+        # On interpreters that can decode this input it is simply different;
+        # on those that hit a nesting limit the report must record an error.
+        self.assertRegex(body, r"\| `deep-output` \| `test` \| `synthetic` \| "
+                              r"(?:different<br>|error<br>JSON comparison exceeds nesting limit)")
+        self.assertIn("| `next` | `test` | `synthetic` | exact |", body)
+
+    def test_deep_object_equality_keeps_the_following_case(self):
+        target = '{"a":' * 5000 + "0" + "}" * 5000
+        try:
+            json.loads(target, parse_int=str, parse_float=str)
+        except RecursionError:
+            self.skipTest("this interpreter cannot decode the test oracle")
+        case = self.case("deep-equality", target)
+        case["input"] = target + "\n"
+        run = self.run_report([case, self.case("next", "{}")])
+        self.assertIn(run.returncode, (0, 1), run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+        body = self.output.read_text(encoding="utf-8")
+        status = "semantic<br>valid JSON, formatting differs" if run.returncode == 0 else (
+            "error<br>JSON comparison exceeds nesting limit")
+        self.assertIn(f"| `deep-equality` | `test` | `synthetic` | {status} |", body)
+        self.assertIn("| `next` | `test` | `synthetic` | exact |", body)
+
+    def test_overdeep_oracle_keeps_existing_report(self):
+        target = "[" * 10000 + "0" + "]" * 10000
+        try:
+            json.loads(target, parse_int=str, parse_float=str)
+        except RecursionError:
+            pass
+        else:
+            self.skipTest("this interpreter can decode the test oracle")
+        case = self.case("deep-oracle", target)
+        case["input"] = target
+        run = self.run_report([case])
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertIn("expected JSON nesting exceeds parser limit", run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertEqual(self.output.read_text(encoding="utf-8"), "previous report")
 
     def test_python_adapter_uses_utf8_regardless_of_stdio_encoding(self):
         # Reserialize instead of echoing bytes: a Latin-1 misdecode of UTF-8

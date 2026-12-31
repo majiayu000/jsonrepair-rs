@@ -150,7 +150,10 @@ def load_cases(path: Path) -> list[Case]:
             fields[key] = value
         return fields
 
-    data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+    except RecursionError as err:
+        raise ValueError(f"parity corpus nesting exceeds parser limit in {path}") from err
     if not isinstance(data, dict):
         raise ValueError(f"parity corpus must be an object in {path}")
     version = data.get("schema_version")
@@ -198,6 +201,10 @@ def load_cases(path: Path) -> list[Case]:
             # Validate the oracle before an adapter can earn an exact match.
             # Syntax does not depend on native integer size or float precision.
             json.loads(target, parse_int=str, parse_float=str, parse_constant=reject_constant)
+        except RecursionError as err:
+            raise ValueError(
+                f"parity case {name!r} expected JSON nesting exceeds parser limit in {path}"
+            ) from err
         except ValueError as err:
             raise ValueError(f"invalid expected JSON for parity case {name!r} in {path}: {err}") from err
         cases.append(
@@ -354,8 +361,13 @@ def run_case(adapter: Adapter, case: Case, timeout: float) -> Result:
     if output == case.target:
         return Result(case, adapter.name, "exact", "")
 
-    if same_json_value(case.target, output):
-        return Result(case, adapter.name, "semantic", "valid JSON, formatting differs")
+    try:
+        if same_json_value(case.target, output):
+            return Result(case, adapter.name, "semantic", "valid JSON, formatting differs")
+    except RecursionError:
+        # Both parsing and recursive equality can hit Python's nesting limit.
+        # Do not claim a semantic difference or discard the remaining cases.
+        return Result(case, adapter.name, "error", "JSON comparison exceeds nesting limit")
 
     return Result(case, adapter.name, "different", diff_note(case.target, output))
 
@@ -470,7 +482,7 @@ def render_report(
             "- `exact`: output matches the corpus target string exactly.",
             "- `semantic`: output parses to the same JSON value but uses different formatting.",
             "- `different`: output differs semantically or cannot be parsed as JSON.",
-            "- `error`: adapter returned a non-zero exit or timed out.",
+            "- `error`: adapter execution failed, timed out, or JSON comparison exceeded the nesting limit.",
             "- `skipped`: adapter was requested but its toolchain was unavailable.",
         ]
     )
