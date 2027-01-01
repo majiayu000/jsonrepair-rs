@@ -1,3 +1,5 @@
+mod leading_quote;
+
 use crate::chars;
 use crate::error::JsonRepairErrorKind;
 
@@ -109,7 +111,8 @@ impl JsonRepairer {
                     && !is_wrapper_argument
                     && !skip_escape_chars
                     && !self.options.is_strict()
-                    && self.is_inch_mark(input_start)
+                    && (self.is_inch_mark(input_start)
+                        || (embedded_quote_open && self.closes_leading_quote(input_start)))
                 {
                     self.parse_string_char(c)?;
                     continue;

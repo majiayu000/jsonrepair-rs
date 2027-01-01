@@ -70,7 +70,7 @@ impl JsonRepairer {
         Ok(false)
     }
 
-    fn keyword_replacement(&self, start: usize, end: usize) -> Option<&'static str> {
+    pub(super) fn keyword_replacement(&self, start: usize, end: usize) -> Option<&'static str> {
         let first_lower = self.chars[start].to_ascii_lowercase();
         match end.saturating_sub(start) {
             3 if first_lower == 'n' && self.is_case_insensitive_keyword(start, end, "nan") => {
