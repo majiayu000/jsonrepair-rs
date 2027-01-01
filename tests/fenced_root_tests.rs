@@ -151,3 +151,41 @@ fn indented_fence_and_backtick_quoted_key_are_distinct() {
         assert_eq!(jsonrepair(input).unwrap(), expected, "{input:?}");
     }
 }
+
+#[test]
+fn missing_last_value_quote_keeps_the_root_brace_and_fence_out_of_the_string() {
+    use jsonrepair_rs::jsonrepair_reader_to_writer;
+
+    for tag in ["json", ""] {
+        for sep in ["", "\n", "\r\n"] {
+            for body in [
+                r#"{"key": "a"#,
+                r#"{"id": 1, "key": "测试"#,
+                r#"{"k":"x,y:z"#,
+            ] {
+                let input = format!("\t```{tag}{sep}{body}}}{sep}``` ");
+                let expected = format!("\t{sep}{body}\"}}{sep} ");
+                assert_eq!(jsonrepair(&input).unwrap(), expected, "{input:?}");
+                assert_eq!(jsonrepair(&expected).unwrap(), expected);
+                let mut output = Vec::new();
+                jsonrepair_reader_to_writer(input.as_bytes(), &mut output).unwrap();
+                assert_eq!(output, expected.as_bytes());
+                assert!(jsonrepair_with_options(&input, RepairOptions::strict()).is_err());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_fence_like_suffix_need_not_be_a_wrapper() {
+    for (input, expected) in [
+        (r#"```json{"key":"a}```"}```"#, r#"{"key":"a}```"}"#),
+        (r#"{"key":"a}```"#, r#"{"key":"a}```"}"#),
+        (r#"```{"key":"a}````"#, r#"{"key":"a}````"}"#),
+        (r#"```{"key":"a}```text"#, r#"{"key":"a}```text"}"#),
+        (r#"```{"key":"a```"#, r#"{"key":"a```"}"#),
+        (r#"```{"key":"a}```b}```"#, r#"{"key":"a}```b}```"}"#),
+    ] {
+        assert_eq!(jsonrepair(input).unwrap(), expected, "{input:?}");
+    }
+}

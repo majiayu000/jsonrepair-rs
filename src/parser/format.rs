@@ -4,6 +4,45 @@ use super::JsonRepairer;
 use super::Result;
 
 impl JsonRepairer {
+    // Only after a direct string ran to EOF: accept a single missing quote
+    // before the root brace, not a fence embedded in a completed string.
+    pub(super) fn fenced_value_end(&self, start: usize, output: usize) -> Option<usize> {
+        if self.depth != 1 || self.options.is_strict() {
+            return None;
+        }
+        let non_space = |c: &char| !matches!(c, ' ' | '\t' | '\r' | '\n');
+        let fence = self.chars.iter().rposition(non_space)?.checked_sub(2)?;
+        if !self.matches_at(fence, "```") || fence <= start {
+            return None;
+        }
+        let brace = self.chars[..fence].iter().rposition(non_space)?;
+        if self.chars[brace] != '}'
+            || self.chars[start + 1..brace]
+                .iter()
+                .any(|c| c.is_control() || matches!(c, '"' | '\\' | '{' | '}' | '`'))
+        {
+            return None;
+        }
+
+        // The prefix must be an unaltered object after removing just the
+        // opening marker. Do not combine this retry with other repairs.
+        let open = self.chars.iter().position(non_space)?;
+        if !self.matches_at(open, "```") {
+            return None;
+        }
+        let body = if self.matches_at(open + 3, "json") {
+            open + 7
+        } else {
+            open + 3
+        };
+        let prefix = self.chars.get(body..start)?;
+        (prefix.iter().find(|c| non_space(c)) == Some(&'{')
+            && self.output[..output]
+                .chars()
+                .eq(self.chars[..open].iter().chain(prefix).copied()))
+        .then_some(brace)
+    }
+
     pub(super) fn parse_markdown_fenced(&mut self) -> Result<bool> {
         if !self.matches_at(self.pos, "```") {
             return Ok(false);
