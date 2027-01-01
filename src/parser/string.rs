@@ -4,6 +4,8 @@ use crate::error::JsonRepairErrorKind;
 use super::JsonRepairer;
 use super::Result;
 
+mod inline_object;
+
 // Match only these schemes, ignoring ASCII case without rewriting the URL.
 const URL_SCHEMES: &[&str] = &[
     "http:", "https:", "ftp:", "mailto:", "file:", "data:", "irc:",
@@ -96,6 +98,18 @@ impl JsonRepairer {
             }
 
             let c = self.chars[self.pos];
+            if c == '{'
+                && quote == '"'
+                && self.in_object
+                && !is_key
+                && !is_wrapper_argument
+                && !skip_escape_chars
+                && !stop_at_delimiter
+                && stop_at_index.is_none()
+                && self.parse_inline_example(input_start)?
+            {
+                continue;
+            }
             let is_end_quote = match quote_kind {
                 0 => chars::is_double_quote(c),
                 1 => chars::is_single_quote(c),
