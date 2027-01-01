@@ -103,6 +103,7 @@ impl JsonRepairer {
             self.parse_whitespace_and_comments();
             let quoted_assignment =
                 self.peek() == Some('=') && chars::is_quote(self.chars[key_start]);
+            let mut array_key = None;
             let processed_colon = if self.parse_char(':') {
                 true
             } else if self.peek() == Some('=') {
@@ -111,9 +112,20 @@ impl JsonRepairer {
                 self.pos += 1;
                 true
             } else if self.peek().is_some_and(chars::is_start_of_value) || self.at_end() {
-                // Missing colon.
-                self.insert_before_last_whitespace(":");
-                false
+                if let Some(colon) = self.array_key_colon(key_start) {
+                    // The string parser supplied a quote *after* the separator.
+                    // Move it before parsing the array, not after copying its contents.
+                    let end = key_output + (colon - key_start); // ASCII identifier
+                    self.output.truncate(end);
+                    self.output.push('"');
+                    array_key = Some(end);
+                    self.pos = colon;
+                    self.parse_char(':')
+                } else {
+                    // Missing colon.
+                    self.insert_before_last_whitespace(":");
+                    false
+                }
             } else if let Some(colon) = self.literal_key_colon(key_start) {
                 if let Some(previous) = &repair {
                     self.check_key_tail(previous, key_start, key_output)?;
@@ -134,6 +146,17 @@ impl JsonRepairer {
 
             let truncated = self.at_end();
             let mut processed_value = self.parse_value(false)?;
+            if let Some(end) = array_key {
+                // Keep the old missing-colon interpretation for truncated values.
+                if !matches!(self.peek(), Some(',' | '}'))
+                    || self
+                        .prev_non_whitespace_index(self.pos - 1)
+                        .map(|i| self.chars[i])
+                        != Some(']')
+                {
+                    self.output.insert(end, ':');
+                }
+            }
             if quoted_assignment {
                 // A keyword may stop just before a dangling end quote.
                 let dangling = self.peek() == Some(self.chars[key_start])
@@ -173,12 +196,8 @@ impl JsonRepairer {
         Ok(true)
     }
 
-    // Only reconsider a failed key ending at a member boundary. A real
-    // closing quote, escape, or any other text rules out this interpretation.
-    fn literal_key_colon(&self, start: usize) -> Option<usize> {
-        if self.options.is_strict() || !matches!(self.peek(), Some(',' | '}')) {
-            return None;
-        }
+    // Inspect only the consumed key, never the array or the remaining document.
+    fn identifier_colon(&self, start: usize) -> Option<usize> {
         let key = &self.chars[start..self.pos];
         let ['"', first, ..] = key else { return None };
         if !chars::is_identifier_start(*first) {
@@ -188,7 +207,28 @@ impl JsonRepairer {
         if !key[1..colon].iter().copied().all(chars::is_identifier_char) {
             return None;
         }
-        let value = &key[colon + 1..];
+        Some(start + colon)
+    }
+
+    fn array_key_colon(&self, start: usize) -> Option<usize> {
+        if self.options.is_strict() || self.peek() != Some('[') {
+            return None;
+        }
+        let colon = self.identifier_colon(start)?;
+        self.chars[colon + 1..self.pos]
+            .iter()
+            .all(|c| matches!(c, ' ' | '\t' | '\r' | '\n'))
+            .then_some(colon)
+    }
+
+    // Only reconsider a failed key ending at a member boundary. A real
+    // closing quote, escape, or any other text rules out this interpretation.
+    fn literal_key_colon(&self, start: usize) -> Option<usize> {
+        if self.options.is_strict() || !matches!(self.peek(), Some(',' | '}')) {
+            return None;
+        }
+        let colon = self.identifier_colon(start)?;
+        let value = &self.chars[colon + 1..self.pos];
         let non_space = |c: &char| !matches!(c, ' ' | '\t' | '\r' | '\n');
         let left = value.iter().position(non_space)?;
         let right = value.iter().rposition(non_space)?;
@@ -196,7 +236,7 @@ impl JsonRepairer {
             &value[left..=right],
             ['n', 'u', 'l', 'l'] | ['t', 'r', 'u', 'e'] | ['f', 'a', 'l', 's', 'e']
         )
-        .then_some(start + colon)
+        .then_some(colon)
     }
 
     fn check_key_tail(&self, repair: &KeyRepair, input: usize, output: usize) -> Result<()> {

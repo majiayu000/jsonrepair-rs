@@ -74,3 +74,43 @@ fn refuses_ambiguous_keys_literals_and_incomplete_tails() {
         assert!(jsonrepair(input).is_err(), "{input}");
     }
 }
+
+#[test]
+fn keeps_array_fields_under_their_original_names() {
+    for ws in ["", " ", "\n  ", "\r\n\t"] {
+        let expected = format!(
+            r#"{{"translation":"译文","breakdown":{ws}[{{"children":{ws}[{{"original":"If X, Y."}}]}}],"ok":true}}"#
+        );
+        for keys in [
+            &["breakdown"][..],
+            &["children"],
+            &["breakdown", "children"],
+        ] {
+            let mut input = expected.clone();
+            for key in keys {
+                input = input.replace(&format!("{key}\":"), &format!("{key}:"));
+            }
+            assert!(jsonrepair_with_options(&input, RepairOptions::strict()).is_err());
+            assert_eq!(jsonrepair(&input).unwrap(), expected);
+            assert_eq!(jsonrepair(&expected).unwrap(), expected);
+            let mut out = Vec::new();
+            jsonrepair_reader_to_writer(input.as_bytes(), &mut out).unwrap();
+            assert_eq!(out, expected.as_bytes());
+        }
+    }
+}
+
+#[test]
+fn distinguishes_closed_colon_keys_and_ambiguous_prefixes() {
+    for (input, expected) in [
+        (r#"{"a:":[1]}"#, r#"{"a:":[1]}"#),
+        (r#"{"a:" [1]}"#, r#"{"a:": [1]}"#),
+        (r#"{"a: [1]" [2]}"#, r#"{"a: [1]": [2]}"#),
+        (r#"{"two words: [1]}"#, r#"{"two words:": [1]}"#),
+        (r#"{"0k: []}"#, r#"{"0k:": []}"#),
+        (r#"{"k:: []}"#, r#"{"k::": []}"#),
+        (r#"{"k: [1}"#, r#"{"k:": [1]}"#),
+    ] {
+        assert_eq!(jsonrepair(input).unwrap(), expected);
+    }
+}
