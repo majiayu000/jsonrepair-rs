@@ -4,6 +4,7 @@ use crate::error::JsonRepairErrorKind;
 use super::JsonRepairer;
 use super::Result;
 
+mod curly_speech;
 mod inline_object;
 
 // Match only these schemes, ignoring ASCII case without rewriting the URL.
@@ -70,6 +71,11 @@ impl JsonRepairer {
         };
         let mut url_followed_by_content = false;
         let mut embedded_quote_open = false;
+        let direct = self.in_object && !is_key && !is_wrapper_argument && !skip_escape_chars;
+        let try_prose = direct && !stop_at_delimiter && stop_at_index.is_none();
+        if quote == '“' && try_prose {
+            self.parse_curly_speech()?;
+        }
 
         loop {
             if self.at_end() {
@@ -98,16 +104,7 @@ impl JsonRepairer {
             }
 
             let c = self.chars[self.pos];
-            if c == '{'
-                && quote == '"'
-                && self.in_object
-                && !is_key
-                && !is_wrapper_argument
-                && !skip_escape_chars
-                && !stop_at_delimiter
-                && stop_at_index.is_none()
-                && self.parse_inline_example(input_start)?
-            {
+            if c == '{' && quote == '"' && try_prose && self.parse_inline_example(input_start)? {
                 continue;
             }
             let is_end_quote = match quote_kind {
