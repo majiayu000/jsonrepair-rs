@@ -88,10 +88,48 @@ impl JsonRepairer {
             return Ok(self.output);
         }
 
-        Err(self.error_char_kind(
+        let error = self.error_char_kind(
             "Unexpected character",
             JsonRepairErrorKind::UnexpectedCharacter,
-        ))
+        );
+        if !self.options.is_strict() && self.pos > surplus_start && self.peek() == Some(',') {
+            return self.try_swapped_record_closers(surplus_start).ok_or(error);
+        }
+        Err(error)
+    }
+
+    // In an array of records, a transposed inner pair can make the parser
+    // close the root early: ...}}]},{... instead of ...}]}},{...
+    // Only retry at the failed sibling separator, never on a successful parse.
+    fn try_swapped_record_closers(mut self, surplus_start: usize) -> Option<String> {
+        let first = |s: &[char]| s.iter().copied().find(|&c| !chars::is_whitespace(c));
+        if first(&self.chars) != Some('[') || first(&self.chars[self.pos + 1..]) != Some('{') {
+            return None;
+        }
+        let prev = |i: usize| self.prev_non_whitespace_index(i.checked_sub(1)?);
+        let record = prev(self.pos)?;
+        let bracket = prev(record)?;
+        let brace = prev(bracket)?;
+        if record != surplus_start
+            || self.chars[record] != '}'
+            || self.chars[bracket] != ']'
+            || self.chars[brace] != '}'
+            || self.chars[prev(brace)?] != '}'
+        {
+            return None;
+        }
+
+        // Reuse the root buffers. One complete value must now parse without
+        // any further changes. parse_value cannot re-enter this fallback.
+        self.chars.swap(brace, bracket);
+        self.output.clear();
+        self.pos = 0;
+        self.options = crate::RepairOptions::strict();
+        if self.parse_value(false).ok()? && self.at_end() && self.output.chars().eq(self.chars) {
+            Some(self.output)
+        } else {
+            None
+        }
     }
 
     // Only the first bare line may contain a contraction like "Here's".
