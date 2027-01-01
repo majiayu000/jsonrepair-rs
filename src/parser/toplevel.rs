@@ -94,6 +94,43 @@ impl JsonRepairer {
         ))
     }
 
+    // Only the first bare line may contain a contraction like "Here's".
+    // Look for plain prose followed by an object on the next line; leave
+    // quotes, escapes and structural punctuation to the normal scanner.
+    pub(super) fn is_lead_in_apostrophe(&self, start: usize) -> bool {
+        if self.options.is_strict()
+            || self.depth != 0
+            || self.pos == start
+            || !self.chars[self.pos - 1].is_alphabetic()
+            || !self.peek_at(self.pos + 1).is_some_and(char::is_alphabetic)
+            || !self.chars[..start].iter().rev().all(|c| c.is_whitespace())
+            || !self.chars[start..self.pos]
+                .iter()
+                .all(|c| c.is_alphabetic() || matches!(c, ' ' | '\t'))
+        {
+            return false;
+        }
+
+        let mut end = self.pos + 1;
+        while self
+            .peek_at(end)
+            .is_some_and(|c| c.is_alphanumeric() || matches!(c, ' ' | '\t' | ':'))
+        {
+            end += 1;
+        }
+        if self.peek_at(end) == Some('\r') {
+            end += 1;
+        }
+        if self.peek_at(end) != Some('\n') {
+            return false;
+        }
+        end += 1;
+        while matches!(self.peek_at(end), Some(' ' | '\t')) {
+            end += 1;
+        }
+        self.peek_at(end) == Some('{')
+    }
+
     fn parse_ndjson(&mut self) -> Result<()> {
         let mut initial = true;
         let mut processed_value = true;

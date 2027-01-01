@@ -506,6 +506,17 @@ impl JsonRepairer {
                         && self.peek_at(self.pos + 1) == Some(')')
                         && parenthesis_depth == 0));
 
+            if quote_boundary
+                && matches!(c, '\'' | '’')
+                && !in_url
+                && !is_key
+                && !is_wrapper_argument
+                && self.is_lead_in_apostrophe(start)
+            {
+                self.pos += 1;
+                continue;
+            }
+
             // URL parentheses are content, even when unbalanced. They must
             // not hide enclosing JSON boundaries or a dangling closing quote.
             // Check before non-URL text ends the URL-prefix state below.
