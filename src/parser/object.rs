@@ -4,6 +4,14 @@ use crate::error::JsonRepairErrorKind;
 use super::JsonRepairer;
 use super::Result;
 
+// After inserting a key quote, require the remaining object to need no
+// other edits. Check each span once, up to the next insertion or closing brace.
+struct KeyRepair {
+    input: usize,
+    output: usize,
+    failure: usize,
+}
+
 impl JsonRepairer {
     pub(super) fn parse_object(&mut self, is_wrapper_argument: bool) -> Result<bool> {
         if self.peek() != Some('{') {
@@ -24,6 +32,7 @@ impl JsonRepairer {
         }
 
         let mut initial = true;
+        let mut repair: Option<KeyRepair> = None;
         while !self.at_end()
             && self.peek() != Some('}')
             && !(is_wrapper_argument && self.peek() == Some(')'))
@@ -81,22 +90,29 @@ impl JsonRepairer {
                 self.output.push(':');
                 self.pos += 1;
                 true
-            } else {
+            } else if self.peek().is_some_and(chars::is_start_of_value) || self.at_end() {
+                // Missing colon.
+                self.insert_before_last_whitespace(":");
                 false
+            } else if let Some(colon) = self.literal_key_colon(key_start) {
+                if let Some(previous) = &repair {
+                    self.check_key_tail(previous, key_start, key_output)?;
+                }
+                self.output.truncate(key_output);
+                self.output.extend(&self.chars[key_start..colon]);
+                self.output.push('"');
+                repair = Some(KeyRepair {
+                    input: colon,
+                    output: self.output.len(),
+                    failure: self.pos,
+                });
+                self.pos = colon;
+                self.parse_char(':')
+            } else {
+                return Err(self.error_kind("Colon expected", JsonRepairErrorKind::ColonExpected));
             };
 
             let truncated = self.at_end();
-            if !processed_colon {
-                if self.peek().is_some_and(chars::is_start_of_value) || truncated {
-                    // Missing colon.
-                    self.insert_before_last_whitespace(":");
-                } else {
-                    return Err(
-                        self.error_kind("Colon expected", JsonRepairErrorKind::ColonExpected)
-                    );
-                }
-            }
-
             let mut processed_value = self.parse_value(false)?;
             if quoted_assignment {
                 // A keyword may stop just before a dangling end quote.
@@ -128,9 +144,53 @@ impl JsonRepairer {
             self.insert_before_last_whitespace("}");
         }
 
+        if let Some(last) = &repair {
+            // Include the closing brace: a synthesized one must not match.
+            self.check_key_tail(last, self.pos, self.output.len())?;
+        }
         self.leave_container();
         self.in_object = was_in_object;
         Ok(true)
+    }
+
+    // Only reconsider a failed key ending at a member boundary. A real
+    // closing quote, escape, or any other text rules out this interpretation.
+    fn literal_key_colon(&self, start: usize) -> Option<usize> {
+        if self.options.is_strict() || !matches!(self.peek(), Some(',' | '}')) {
+            return None;
+        }
+        let key = &self.chars[start..self.pos];
+        let ['"', first, ..] = key else { return None };
+        if !chars::is_identifier_start(*first) {
+            return None;
+        }
+        let colon = key.iter().position(|&c| c == ':')?;
+        if !key[1..colon].iter().copied().all(chars::is_identifier_char) {
+            return None;
+        }
+        let value = &key[colon + 1..];
+        let non_space = |c: &char| !matches!(c, ' ' | '\t' | '\r' | '\n');
+        let left = value.iter().position(non_space)?;
+        let right = value.iter().rposition(non_space)?;
+        matches!(
+            &value[left..=right],
+            ['n', 'u', 'l', 'l'] | ['t', 'r', 'u', 'e'] | ['f', 'a', 'l', 's', 'e']
+        )
+        .then_some(start + colon)
+    }
+
+    fn check_key_tail(&self, repair: &KeyRepair, input: usize, output: usize) -> Result<()> {
+        if !self.output.get(repair.output..output).is_some_and(|tail| {
+            tail.chars()
+                .eq(self.chars[repair.input..input].iter().copied())
+        }) {
+            return Err(self.error_at_kind(
+                "Colon expected",
+                repair.failure,
+                JsonRepairErrorKind::ColonExpected,
+            ));
+        }
+        Ok(())
     }
 
     // In {"a"="b":2}, the explicit colon ends a key with embedded quotes.
