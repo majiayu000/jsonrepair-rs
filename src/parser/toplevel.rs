@@ -96,7 +96,28 @@ impl JsonRepairer {
         if !self.options.is_strict() && self.pos > surplus_start && self.peek() == Some(',') {
             return self.try_swapped_record_closers(surplus_start).ok_or(error);
         }
+        if !self.options.is_strict() && self.peek() == Some('[') {
+            return self.try_truncated_label().ok_or(error);
+        }
         Err(error)
+    }
+
+    // At EOF the conservative string parser can leave a label like [INFO]
+    // outside the object. Only reconsider a failed parse, and only if adding
+    // the final quote and brace yields one otherwise unchanged object.
+    fn try_truncated_label(mut self) -> Option<String> {
+        if self.chars.iter().find(|&&c| !chars::is_whitespace(c)) != Some(&'{') {
+            return None;
+        }
+        let end = self.prev_non_whitespace_index(self.chars.len() - 1)?;
+        let ['[', tag @ .., ']'] = self.chars.get(self.pos..=end)? else {
+            return None;
+        };
+        if tag.is_empty() || !tag.iter().all(|c| c.is_alphanumeric()) {
+            return None;
+        }
+        self.chars.splice(end + 1..end + 1, ['"', '}']);
+        self.retry_exact_value()
     }
 
     pub(super) fn at_terminal_fence(&self) -> bool {
@@ -127,9 +148,13 @@ impl JsonRepairer {
             return None;
         }
 
-        // Reuse the root buffers. One complete value must now parse without
-        // any further changes. parse_value cannot re-enter this fallback.
         self.chars.swap(brace, bracket);
+        self.retry_exact_value()
+    }
+
+    // Reuse the root buffers. One complete value must now parse without
+    // any further changes. parse_value cannot re-enter these fallbacks.
+    fn retry_exact_value(mut self) -> Option<String> {
         self.output.clear();
         self.pos = 0;
         self.options = crate::RepairOptions::strict();
