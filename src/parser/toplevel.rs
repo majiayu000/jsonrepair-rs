@@ -99,7 +99,70 @@ impl JsonRepairer {
         if !self.options.is_strict() && self.peek() == Some('[') {
             return self.try_truncated_label().ok_or(error);
         }
+        if !self.options.is_strict() && self.peek() == Some('{') {
+            return self.try_braced_text().ok_or(error);
+        }
         Err(error)
+    }
+
+    // The ordinary parser closed the root after a bare string, leaving
+    // "{" unconsumed. Only quote a first member of the form word{words}tail.
+    // One exact replay checks the enclosing brace and any following fields.
+    fn try_braced_text(mut self) -> Option<String> {
+        if !self.output.ends_with("\"}") {
+            return None;
+        }
+        let prefix = &self.chars[..self.pos];
+        let first = |s: &[char]| s.iter().position(|&c| !chars::is_whitespace(c));
+        let open = first(prefix)?;
+        let colon = prefix.iter().position(|&c| c == ':')?;
+        if prefix[open] != '{' {
+            return None;
+        }
+        let key = open + 1 + first(prefix.get(open + 1..colon)?)?;
+        let last = self.prev_non_whitespace_index(colon - 1)?;
+        let bare = prefix[key] != '"';
+        if bare
+            && (!chars::is_identifier_start(prefix[key])
+                || !prefix[key..=last]
+                    .iter()
+                    .copied()
+                    .all(chars::is_identifier_char))
+        {
+            return None;
+        }
+        let start = colon + 1 + first(&prefix[colon + 1..])?;
+        if !prefix[start..].iter().all(|ch| ch.is_alphabetic()) {
+            return None;
+        }
+
+        let words_end = |i: usize| {
+            i + self.chars[i..]
+                .iter()
+                .take_while(|ch| ch.is_alphabetic() || **ch == ' ')
+                .count()
+        };
+        let inner = self.pos + 1;
+        let close = words_end(inner);
+        if !self.peek_at(inner)?.is_alphabetic() || self.peek_at(close)? != '}' {
+            return None;
+        }
+        let suffix = close + 1;
+        let mut end = if self.peek_at(suffix)?.is_alphabetic() {
+            words_end(suffix)
+        } else {
+            suffix
+        };
+        while self.chars[end - 1] == ' ' {
+            end -= 1;
+        }
+        self.chars.insert(end, '"');
+        self.chars.insert(start, '"');
+        if bare {
+            self.chars.insert(last + 1, '"');
+            self.chars.insert(key, '"');
+        }
+        self.retry_exact_value()
     }
 
     // At EOF the conservative string parser can leave a label like [INFO]
