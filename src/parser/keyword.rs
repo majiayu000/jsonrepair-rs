@@ -120,9 +120,10 @@ impl JsonRepairer {
             let end = start + word.len();
             (end <= self.chars.len()
                 && self.is_case_insensitive_keyword(start, end, word)
-                && self
-                    .peek_at(end)
-                    .map_or(true, |c| chars::is_delimiter(c) || chars::is_whitespace(c)))
+                && self.peek_at(end).map_or(true, |c| {
+                    (chars::is_delimiter(c) || chars::is_whitespace(c))
+                        && !(self.options.preserve_comment_markers && c == '/')
+                }))
             .then_some(end)
         })
     }

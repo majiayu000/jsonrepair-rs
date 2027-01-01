@@ -74,3 +74,36 @@ fn preserved_slashes_stay_with_keyword_prefixed_labels() {
         "[true\n,false]"
     );
 }
+
+#[test]
+fn preserved_slashes_stay_with_signed_nonfinite_labels() {
+    let options = RepairOptions::new().with_preserve_comment_markers(true);
+    for (input, expected) in [
+        ("-Infinity/raw", r#""-Infinity/raw""#),
+        ("[-NaN/raw,2]", r#"["-NaN/raw",2]"#),
+        (
+            "{value:-Infinity/*note*/,next:2}",
+            r#"{"value":"-Infinity/*note*/","next":2}"#,
+        ),
+        ("[true-NaN/raw,2]", r#"["true-NaN/raw",2]"#),
+        ("callback(-Infinity/raw,2)", r#"["-Infinity/raw",2]"#),
+    ] {
+        let repaired = jsonrepair_with_options(input, options).unwrap();
+        assert_eq!(repaired, expected, "{input:?}");
+        serde_json::from_str::<serde_json::Value>(&repaired).unwrap();
+        assert_eq!(
+            jsonrepair_with_options(&repaired, RepairOptions::strict()).unwrap(),
+            repaired
+        );
+    }
+}
+
+#[test]
+fn signed_nonfinite_tokens_keep_their_existing_boundaries() {
+    let options = RepairOptions::new().with_preserve_comment_markers(true);
+    assert_eq!(
+        jsonrepair_with_options("[-NaN,-Infinity,true-NaN]", options).unwrap(),
+        "[null,null,true,null]"
+    );
+    assert_eq!(jsonrepair("[-NaN/*note*/,2]").unwrap(), "[null,2]");
+}
