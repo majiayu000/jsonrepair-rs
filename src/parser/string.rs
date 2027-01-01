@@ -79,6 +79,13 @@ impl JsonRepairer {
 
         loop {
             if self.at_end() {
+                if try_prose && quote == '"' {
+                    if let Some(end) = self.fenced_value_end(input_start, output_start) {
+                        self.pos = input_start;
+                        self.output.truncate(output_start);
+                        return self.parse_string_internal(false, Some(end), false, false);
+                    }
+                }
                 if !stop_at_delimiter
                     && self
                         .pos
