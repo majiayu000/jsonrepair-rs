@@ -113,3 +113,41 @@ fn ordinary_surplus_closers_and_markdown_fences_keep_exact_output() {
         assert_eq!(jsonrepair(input).unwrap(), expected, "{input:?}");
     }
 }
+
+#[test]
+fn terminal_fence_is_not_an_empty_key_in_an_unclosed_root_object() {
+    use jsonrepair_rs::jsonrepair_reader_to_writer;
+
+    for body in [
+        r#"{"a": 1"#,
+        r#"{"":42"#,
+        r#"{"":"keep","a":true"#,
+        r#"{"a":null"#,
+        r#"{"a":[1,2]"#,
+        r#"{"a":"x```y""#,
+        r#"{"数":{"":12345678901234567890.12345678901234567890}"#,
+    ] {
+        for tag in ["json", ""] {
+            for eol in ["\n", "\r\n"] {
+                let input = format!("```{tag}{eol}{body}{eol}```");
+                let expected = format!("{eol}{body}}}{eol}");
+                assert_eq!(jsonrepair(&input).unwrap(), expected, "{input:?}");
+                assert_eq!(jsonrepair(&expected).unwrap(), expected);
+                let mut output = Vec::new();
+                jsonrepair_reader_to_writer(input.as_bytes(), &mut output).unwrap();
+                assert_eq!(output, expected.as_bytes());
+                assert!(jsonrepair_with_options(&input, RepairOptions::strict()).is_err());
+            }
+        }
+    }
+}
+
+#[test]
+fn indented_fence_and_backtick_quoted_key_are_distinct() {
+    for (input, expected) in [
+        ("```json\n{\"x\":1\n  ``` \n", "\n{\"x\":1}\n   \n"),
+        ("```json\n{\"x\":1\n`b`:2}\n```", "\n{\"x\":1,\n\"b\":2}\n"),
+    ] {
+        assert_eq!(jsonrepair(input).unwrap(), expected, "{input:?}");
+    }
+}

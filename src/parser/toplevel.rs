@@ -8,7 +8,11 @@ impl JsonRepairer {
     pub fn repair(mut self) -> Result<String> {
         let opened_fence = self.parse_markdown_wrapped_open();
 
-        let processed = self.parse_value(false)?;
+        let processed = if opened_fence && !self.options.is_strict() && self.peek() == Some('{') {
+            self.parse_object(false, true)?
+        } else {
+            self.parse_value(false)?
+        };
         if !processed {
             if self.at_end() {
                 return Err(self.error_kind(
@@ -70,10 +74,7 @@ impl JsonRepairer {
             && !closed_fence
             && !processed_ndjson
             && self.pos > surplus_start
-            && self.matches_at(self.pos, "```")
-            && self.chars[self.pos + 3..].iter().all(|&ch| {
-                matches!(ch, ' ' | '\t' | '\r' | '\n') || chars::is_special_whitespace(ch)
-            })
+            && self.at_terminal_fence()
         {
             self.parse_markdown_wrapped_close();
         }
@@ -96,6 +97,13 @@ impl JsonRepairer {
             return self.try_swapped_record_closers(surplus_start).ok_or(error);
         }
         Err(error)
+    }
+
+    pub(super) fn at_terminal_fence(&self) -> bool {
+        self.matches_at(self.pos, "```")
+            && self.chars[self.pos + 3..].iter().all(|&ch| {
+                matches!(ch, ' ' | '\t' | '\r' | '\n') || chars::is_special_whitespace(ch)
+            })
     }
 
     // In an array of records, a transposed inner pair can make the parser

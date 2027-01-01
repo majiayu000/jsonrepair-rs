@@ -55,7 +55,7 @@ impl JsonRepairer {
         }
 
         if c == Some('{') {
-            finish!(self.parse_object(is_wrapper_argument)?);
+            finish!(self.parse_object(is_wrapper_argument, false)?);
         }
         if c == Some('[') {
             finish!(self.parse_array(is_wrapper_argument)?);
