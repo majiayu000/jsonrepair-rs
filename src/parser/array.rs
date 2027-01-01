@@ -5,8 +5,17 @@ use super::Result;
 
 impl JsonRepairer {
     pub(super) fn parse_array(&mut self, is_wrapper_argument: bool) -> Result<bool> {
+        Ok(self.parse_array_with_closer(is_wrapper_argument)?.is_some())
+    }
+
+    // None means not an array; Some records whether this array consumed its
+    // own closing bracket (rather than synthesizing one during repair).
+    pub(super) fn parse_array_with_closer(
+        &mut self,
+        is_wrapper_argument: bool,
+    ) -> Result<Option<bool>> {
         if self.peek() != Some('[') {
-            return Ok(false);
+            return Ok(None);
         }
 
         self.enter_container()?;
@@ -65,15 +74,13 @@ impl JsonRepairer {
             }
         }
 
-        if self.peek() == Some(']') {
-            self.output.push(']');
-            self.pos += 1;
-        } else {
+        let closed = self.parse_char(']');
+        if !closed {
             // Missing closing array bracket.
             self.insert_before_last_whitespace("]");
         }
         self.leave_container();
         self.in_object = was_in_object;
-        Ok(true)
+        Ok(Some(closed))
     }
 }

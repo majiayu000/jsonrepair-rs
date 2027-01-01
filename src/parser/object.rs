@@ -145,18 +145,20 @@ impl JsonRepairer {
             };
 
             let truncated = self.at_end();
-            let mut processed_value = self.parse_value(false)?;
-            if let Some(end) = array_key {
-                // Keep the old missing-colon interpretation for truncated values.
-                if !matches!(self.peek(), Some(',' | '}'))
-                    || self
-                        .prev_non_whitespace_index(self.pos - 1)
-                        .map(|i| self.chars[i])
-                        != Some(']')
-                {
+            let mut processed_value = if let Some(end) = array_key {
+                // Read the array once. Its parser knows whether the closing
+                // bracket was consumed or synthesized, even with comments.
+                self.parse_whitespace_and_comments();
+                let closed = self.parse_array_with_closer(false)?;
+                self.parse_whitespace_and_comments();
+                if closed != Some(true) || !matches!(self.peek(), Some(',' | '}')) {
+                    // Preserve the original key choice for truncated values.
                     self.output.insert(end, ':');
                 }
-            }
+                closed.is_some()
+            } else {
+                self.parse_value(false)?
+            };
             if quoted_assignment {
                 // A keyword may stop just before a dangling end quote.
                 let dangling = self.peek() == Some(self.chars[key_start])

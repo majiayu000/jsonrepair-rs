@@ -114,3 +114,34 @@ fn distinguishes_closed_colon_keys_and_ambiguous_prefixes() {
         assert_eq!(jsonrepair(input).unwrap(), expected);
     }
 }
+
+#[test]
+fn distinguishes_real_array_closers_from_comment_text() {
+    for (input, expected) in [
+        (r#"{"children: [1] /*x*/}"#, r#"{"children": [1] }"#),
+        ("{\"children: [1] //x\n}", "{\"children\": [1] \n}"),
+        ("{\"children: [1] #x\n}", "{\"children\": [1] \n}"),
+        (r#"{"children: [1] /* ] */}"#, r#"{"children": [1] }"#),
+        (r#"{"children: [1 /* ] */}"#, r#"{"children:": [1] }"#),
+        ("{\"children: [1 // ]\n}", "{\"children:\": [1] \n}"),
+        ("{\"children: [1 # ]\n}", "{\"children:\": [1] \n}"),
+        (r#"{"children: [[1] /* ] */}"#, r#"{"children:": [[1]] }"#),
+        (
+            r#"{"children: [[1] /*x*/] /*tail*/}"#,
+            r#"{"children": [[1] ] }"#,
+        ),
+        (r#"{"children:" [1] /*x*/}"#, r#"{"children:": [1] }"#),
+        (r#"{"children:":[1] /*x*/}"#, r#"{"children:":[1] }"#),
+        (
+            r#"{"children: [1]" [2] /*x*/}"#,
+            r#"{"children: [1]": [2] }"#,
+        ),
+    ] {
+        assert_eq!(jsonrepair(input).unwrap(), expected, "{input}");
+        let mut out = Vec::new();
+        jsonrepair_reader_to_writer(input.as_bytes(), &mut out).unwrap();
+        assert_eq!(out, expected.as_bytes());
+        assert_eq!(jsonrepair(expected).unwrap(), expected);
+        assert!(jsonrepair_with_options(input, RepairOptions::strict()).is_err());
+    }
+}
