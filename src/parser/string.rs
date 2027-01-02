@@ -5,6 +5,7 @@ use super::JsonRepairer;
 use super::Result;
 
 mod curly_speech;
+mod fenced;
 mod inline_object;
 
 // Match only these schemes, ignoring ASCII case without rewriting the URL.
@@ -71,20 +72,19 @@ impl JsonRepairer {
         };
         let mut url_followed_by_content = false;
         let mut embedded_quote_open = false;
-        let direct = self.in_object && !is_key && !is_wrapper_argument && !skip_escape_chars;
-        let try_prose = direct && !stop_at_delimiter && stop_at_index.is_none();
+        let direct = !is_key && !is_wrapper_argument && !skip_escape_chars;
+        let try_value = direct && !stop_at_delimiter && stop_at_index.is_none();
+        let try_prose = self.in_object && try_value;
         if quote == '“' && try_prose {
             self.parse_curly_speech()?;
         }
-
         loop {
             if self.at_end() {
-                if try_prose && quote == '"' {
-                    if let Some(end) = self.fenced_value_end(input_start, output_start) {
-                        self.pos = input_start;
-                        self.output.truncate(output_start);
-                        return self.parse_string_internal(false, Some(end), false, false);
-                    }
+                if try_value
+                    && quote == '"'
+                    && self.repair_terminal_fenced_string(input_start, output_start)?
+                {
+                    return Ok(true);
                 }
                 if !stop_at_delimiter
                     && self
