@@ -6,6 +6,10 @@ use crate::error::JsonRepairErrorKind;
 use super::JsonRepairer;
 use super::Result;
 
+mod curly_speech;
+mod fenced;
+mod inline_object;
+
 // Match only these schemes, ignoring ASCII case without rewriting the URL.
 const URL_SCHEMES: &[&str] = &[
     "http:", "https:", "ftp:", "mailto:", "file:", "data:", "irc:",
@@ -70,9 +74,20 @@ impl JsonRepairer {
         };
         let mut url_followed_by_content = false;
         let mut embedded_quote_open = false;
-
+        let direct = !is_key && !is_wrapper_argument && !skip_escape_chars;
+        let try_value = direct && !stop_at_delimiter && stop_at_index.is_none();
+        let try_prose = self.in_object && try_value;
+        if quote == '“' && try_prose {
+            self.parse_curly_speech()?;
+        }
         loop {
             if self.at_end() {
+                if try_value
+                    && quote == '"'
+                    && self.repair_terminal_fenced_string(input_start, output_start)?
+                {
+                    return Ok(true);
+                }
                 if !stop_at_delimiter
                     && self
                         .pos
@@ -98,6 +113,9 @@ impl JsonRepairer {
             }
 
             let c = self.chars[self.pos];
+            if c == '{' && quote == '"' && try_prose && self.parse_inline_example(input_start)? {
+                continue;
+            }
             let is_end_quote = match quote_kind {
                 0 => chars::is_double_quote(c),
                 1 => chars::is_single_quote(c),
@@ -110,9 +128,7 @@ impl JsonRepairer {
                     && !is_key
                     && !is_wrapper_argument
                     && !skip_escape_chars
-                    && !self.options.is_strict()
-                    && (self.is_inch_mark(input_start)
-                        || (embedded_quote_open && self.closes_leading_quote(input_start)))
+                    && self.keeps_object_value_quote(input_start, embedded_quote_open)
                 {
                     self.parse_string_char(c)?;
                     continue;
@@ -687,31 +703,6 @@ impl JsonRepairer {
             slash_idx >= start + scheme.len()
                 && self.slice_eq_ignore_ascii_case(slash_idx - scheme.len(), slash_idx, scheme)
         })
-    }
-
-    // Only "(5'3")" as a whole object value has an unambiguous outer
-    // quote. Keep ')' as a delimiter everywhere else, including wrappers.
-    fn is_inch_mark(&self, start: usize) -> bool {
-        let ['"', '(', body @ ..] = &self.chars[start..self.pos] else {
-            return false;
-        };
-        let [')', '"', tail @ ..] = &self.chars[self.pos + 1..] else {
-            return false;
-        };
-
-        // Scan back over just the two digit runs, not the entire prefix
-        // at each possible embedded quote.
-        let Some(split) = body.iter().rposition(|c| !c.is_ascii_digit()) else {
-            return false;
-        };
-        split > 0
-            && split + 1 < body.len()
-            && body[split] == '\''
-            && body[..split].iter().rev().all(char::is_ascii_digit)
-            && matches!(
-                tail.iter().find(|&&c| !chars::is_whitespace(c)),
-                Some(',' | '}')
-            )
     }
 
     /// Look through trivia after a possible embedded closing quote.

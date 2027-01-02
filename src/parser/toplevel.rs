@@ -8,7 +8,11 @@ impl JsonRepairer {
     pub fn repair(mut self) -> Result<String> {
         let opened_fence = self.parse_markdown_wrapped_open();
 
-        let processed = self.parse_value(false)?;
+        let processed = if opened_fence && !self.options.is_strict() && self.peek() == Some('{') {
+            self.parse_object(false, true)?
+        } else {
+            self.parse_value(false)?
+        };
         if !processed {
             if self.at_end() {
                 return Err(self.error_kind(
@@ -70,10 +74,7 @@ impl JsonRepairer {
             && !closed_fence
             && !processed_ndjson
             && self.pos > surplus_start
-            && self.matches_at(self.pos, "```")
-            && self.chars[self.pos + 3..].iter().all(|&ch| {
-                matches!(ch, ' ' | '\t' | '\r' | '\n') || chars::is_special_whitespace(ch)
-            })
+            && self.at_terminal_fence()
         {
             self.parse_markdown_wrapped_close();
         }
@@ -88,10 +89,143 @@ impl JsonRepairer {
             return Ok(self.output);
         }
 
-        Err(self.error_char_kind(
+        let error = self.error_char_kind(
             "Unexpected character",
             JsonRepairErrorKind::UnexpectedCharacter,
-        ))
+        );
+        if !self.options.is_strict() && self.pos > surplus_start && self.peek() == Some(',') {
+            return self.try_swapped_record_closers(surplus_start).ok_or(error);
+        }
+        if !self.options.is_strict() && self.peek() == Some('[') {
+            return self.try_truncated_label().ok_or(error);
+        }
+        if !self.options.is_strict() && self.peek() == Some('{') {
+            return self.try_braced_text().ok_or(error);
+        }
+        Err(error)
+    }
+
+    // The ordinary parser closed the root after a bare string, leaving
+    // "{" unconsumed. Only quote a first member of the form word{words}tail.
+    // One exact replay checks the enclosing brace and any following fields.
+    fn try_braced_text(mut self) -> Option<String> {
+        if !self.output.ends_with("\"}") {
+            return None;
+        }
+        let prefix = &self.chars[..self.pos];
+        let first = |s: &[char]| s.iter().position(|&c| !chars::is_whitespace(c));
+        let open = first(prefix)?;
+        let colon = prefix.iter().position(|&c| c == ':')?;
+        if prefix[open] != '{' {
+            return None;
+        }
+        let key = open + 1 + first(prefix.get(open + 1..colon)?)?;
+        let last = self.prev_non_whitespace_index(colon - 1)?;
+        let bare = prefix[key] != '"';
+        if bare
+            && (!chars::is_identifier_start(prefix[key])
+                || !prefix[key..=last]
+                    .iter()
+                    .copied()
+                    .all(chars::is_identifier_char))
+        {
+            return None;
+        }
+        let start = colon + 1 + first(&prefix[colon + 1..])?;
+        if !prefix[start..].iter().all(|ch| ch.is_alphabetic()) {
+            return None;
+        }
+
+        let words_end = |i: usize| {
+            i + self.chars[i..]
+                .iter()
+                .take_while(|ch| ch.is_alphabetic() || **ch == ' ')
+                .count()
+        };
+        let inner = self.pos + 1;
+        let close = words_end(inner);
+        if !self.peek_at(inner)?.is_alphabetic() || self.peek_at(close)? != '}' {
+            return None;
+        }
+        let suffix = close + 1;
+        let mut end = if self.peek_at(suffix)?.is_alphabetic() {
+            words_end(suffix)
+        } else {
+            suffix
+        };
+        while self.chars[end - 1] == ' ' {
+            end -= 1;
+        }
+        self.chars.insert(end, '"');
+        self.chars.insert(start, '"');
+        if bare {
+            self.chars.insert(last + 1, '"');
+            self.chars.insert(key, '"');
+        }
+        self.retry_exact_value()
+    }
+
+    // At EOF the conservative string parser can leave a label like [INFO]
+    // outside the object. Only reconsider a failed parse, and only if adding
+    // the final quote and brace yields one otherwise unchanged object.
+    fn try_truncated_label(mut self) -> Option<String> {
+        if self.chars.iter().find(|&&c| !chars::is_whitespace(c)) != Some(&'{') {
+            return None;
+        }
+        let end = self.prev_non_whitespace_index(self.chars.len() - 1)?;
+        let ['[', tag @ .., ']'] = self.chars.get(self.pos..=end)? else {
+            return None;
+        };
+        if tag.is_empty() || !tag.iter().all(|c| c.is_alphanumeric()) {
+            return None;
+        }
+        self.chars.splice(end + 1..end + 1, ['"', '}']);
+        self.retry_exact_value()
+    }
+
+    pub(super) fn at_terminal_fence(&self) -> bool {
+        self.matches_at(self.pos, "```")
+            && self.chars[self.pos + 3..].iter().all(|&ch| {
+                matches!(ch, ' ' | '\t' | '\r' | '\n') || chars::is_special_whitespace(ch)
+            })
+    }
+
+    // In an array of records, a transposed inner pair can make the parser
+    // close the root early: ...}}]},{... instead of ...}]}},{...
+    // Only retry at the failed sibling separator, never on a successful parse.
+    fn try_swapped_record_closers(mut self, surplus_start: usize) -> Option<String> {
+        let first = |s: &[char]| s.iter().copied().find(|&c| !chars::is_whitespace(c));
+        if first(&self.chars) != Some('[') || first(&self.chars[self.pos + 1..]) != Some('{') {
+            return None;
+        }
+        let prev = |i: usize| self.prev_non_whitespace_index(i.checked_sub(1)?);
+        let record = prev(self.pos)?;
+        let bracket = prev(record)?;
+        let brace = prev(bracket)?;
+        if record != surplus_start
+            || self.chars[record] != '}'
+            || self.chars[bracket] != ']'
+            || self.chars[brace] != '}'
+            || self.chars[prev(brace)?] != '}'
+        {
+            return None;
+        }
+
+        self.chars.swap(brace, bracket);
+        self.retry_exact_value()
+    }
+
+    // Reuse the root buffers. One complete value must now parse without
+    // any further changes. parse_value cannot re-enter these fallbacks.
+    fn retry_exact_value(mut self) -> Option<String> {
+        self.output.clear();
+        self.pos = 0;
+        self.options = crate::RepairOptions::strict();
+        if self.parse_value(false).ok()? && self.at_end() && self.output.chars().eq(self.chars) {
+            Some(self.output)
+        } else {
+            None
+        }
     }
 
     // Only the first bare line may contain a contraction like "Here's".

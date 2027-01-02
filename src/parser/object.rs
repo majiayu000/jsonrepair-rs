@@ -13,7 +13,11 @@ struct KeyRepair {
 }
 
 impl JsonRepairer {
-    pub(super) fn parse_object(&mut self, is_wrapper_argument: bool) -> Result<bool> {
+    pub(super) fn parse_object(
+        &mut self,
+        is_wrapper_argument: bool,
+        fenced_root: bool,
+    ) -> Result<bool> {
         if self.peek() != Some('{') {
             return Ok(false);
         }
@@ -24,6 +28,7 @@ impl JsonRepairer {
         self.output.push('{');
         let frame_start = self.output.len();
         self.pos += 1;
+        let body_start = self.pos;
         self.parse_whitespace_and_comments();
 
         // Empty separators before the first member do not create properties.
@@ -38,6 +43,21 @@ impl JsonRepairer {
             && !(is_wrapper_argument && self.peek() == Some(')'))
         {
             if !initial {
+                // Leave the closing fence for the root parser, not a new
+                // backtick-quoted key. Only the final brace may be missing.
+                if fenced_root
+                    && self.at_terminal_fence()
+                    && self.chars[body_start..self.pos]
+                        .iter()
+                        .rev()
+                        .find(|&&c| !matches!(c, ' ' | '\t'))
+                        == Some(&'\n')
+                    && self.output[frame_start..]
+                        .chars()
+                        .eq(self.chars[body_start..self.pos].iter().copied())
+                {
+                    break;
+                }
                 let processed_comma = self.parse_char(',');
                 if !processed_comma {
                     // Missing comma.

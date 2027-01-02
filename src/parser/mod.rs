@@ -31,8 +31,12 @@ pub struct JsonRepairer {
 
 impl JsonRepairer {
     pub fn new(input: &str, options: RepairOptions) -> Self {
+        // Chars only guarantees a lower bound on length. Count scalars first to
+        // avoid growing the input buffer or reserving a char per UTF-8 byte.
+        let mut chars = Vec::with_capacity(input.chars().count());
+        chars.extend(input.chars());
         Self {
-            chars: input.chars().collect(),
+            chars,
             pos: 0,
             output: String::with_capacity(input.len()),
             depth: 0,
@@ -55,7 +59,7 @@ impl JsonRepairer {
         }
 
         if c == Some('{') {
-            finish!(self.parse_object(is_wrapper_argument)?);
+            finish!(self.parse_object(is_wrapper_argument, false)?);
         }
         if c == Some('[') {
             finish!(self.parse_array(is_wrapper_argument)?);
@@ -391,5 +395,21 @@ impl JsonRepairer {
             }
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn input_buffer_is_sized_by_scalar_count_not_utf8_bytes() {
+        for text in ["a", "é", "汉", "🦀", "e\u{301}混合🦀"] {
+            let input = format!(r#"{{"text":"{}"}}"#, text.repeat(257));
+            let parser = JsonRepairer::new(&input, RepairOptions::default());
+            assert_eq!(parser.chars.capacity(), input.chars().count());
+            assert!(parser.chars.iter().copied().eq(input.chars()));
+            assert_eq!(parser.repair().unwrap(), input);
+        }
     }
 }

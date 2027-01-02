@@ -1,10 +1,44 @@
 use super::JsonRepairer;
+use crate::chars;
 
 impl JsonRepairer {
+    // Recognize embedded double quotes with an unambiguous outer boundary.
+    // The caller has already excluded keys, wrappers and escaped starts.
+    pub(super) fn keeps_object_value_quote(&self, start: usize, embedded_quote_open: bool) -> bool {
+        !self.options.is_strict()
+            && (self.is_inch_mark(start)
+                || (embedded_quote_open && self.closes_leading_quote(start)))
+    }
+
+    // Only "(5'3")" as a whole object value has an unambiguous outer
+    // quote. Keep ')' as a delimiter everywhere else, including wrappers.
+    fn is_inch_mark(&self, start: usize) -> bool {
+        let ['"', '(', body @ ..] = &self.chars[start..self.pos] else {
+            return false;
+        };
+        let [')', '"', tail @ ..] = &self.chars[self.pos + 1..] else {
+            return false;
+        };
+
+        // Scan back over just the two digit runs, not the entire prefix
+        // at each possible embedded quote.
+        let Some(split) = body.iter().rposition(|c| !c.is_ascii_digit()) else {
+            return false;
+        };
+        split > 0
+            && split + 1 < body.len()
+            && body[split] == '\''
+            && body[..split].iter().rev().all(char::is_ascii_digit)
+            && matches!(
+                tail.iter().find(|&&c| !chars::is_whitespace(c)),
+                Some(',' | '}')
+            )
+    }
+
     // In ""News": City responds", the colon is prose only if a separate
     // outer quote ends this value. Do not search past punctuation or a
     // record break for a quote that could belong to a different field.
-    pub(super) fn closes_leading_quote(&self, start: usize) -> bool {
+    fn closes_leading_quote(&self, start: usize) -> bool {
         let [':', ' ', first, ..] = &self.chars[self.pos + 1..] else {
             return false;
         };
