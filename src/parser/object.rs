@@ -1,6 +1,7 @@
 use crate::chars;
 use crate::error::JsonRepairErrorKind;
 
+use super::object_keys::ObjectKeys;
 use super::JsonRepairer;
 use super::Result;
 
@@ -38,6 +39,7 @@ impl JsonRepairer {
 
         let mut initial = true;
         let mut repair: Option<KeyRepair> = None;
+        let mut keys = ObjectKeys::default();
         while !self.at_end()
             && self.peek() != Some('}')
             && !(is_wrapper_argument && self.peek() == Some(')'))
@@ -100,6 +102,13 @@ impl JsonRepairer {
                 break;
             }
 
+            // The output key may include whitespace copied after its quote.
+            let mut key_end = if keys.active() {
+                key_output + self.output[key_output..].trim_end().len()
+            } else {
+                // The first inferred key records its own rewritten boundary.
+                0
+            };
             self.parse_whitespace_and_comments();
             let quoted_assignment =
                 self.peek() == Some('=') && chars::is_quote(self.chars[key_start]);
@@ -118,6 +127,7 @@ impl JsonRepairer {
                     let end = key_output + (colon - key_start); // ASCII identifier
                     self.output.truncate(end);
                     self.output.push('"');
+                    key_end = self.output.len();
                     array_key = Some(end);
                     self.pos = colon;
                     self.parse_char(':')
@@ -133,6 +143,7 @@ impl JsonRepairer {
                 self.output.truncate(key_output);
                 self.output.extend(&self.chars[key_start..colon]);
                 self.output.push('"');
+                key_end = self.output.len();
                 repair = Some(KeyRepair {
                     input: colon,
                     output: self.output.len(),
@@ -145,6 +156,7 @@ impl JsonRepairer {
             };
 
             let truncated = self.at_end();
+            let mut inferred = false;
             let mut processed_value = if let Some(end) = array_key {
                 // Read the array once. Its parser knows whether the closing
                 // bracket was consumed or synthesized, even with comments.
@@ -154,6 +166,9 @@ impl JsonRepairer {
                 if closed != Some(true) || !matches!(self.peek(), Some(',' | '}')) {
                     // Preserve the original key choice for truncated values.
                     self.output.insert(end, ':');
+                    key_end += 1;
+                } else {
+                    inferred = true;
                 }
                 closed.is_some()
             } else {
@@ -166,6 +181,7 @@ impl JsonRepairer {
                 if dangling || (self.peek() == Some(':') && self.output.trim_end().ends_with('"')) {
                     let colon = self.pos + usize::from(dangling);
                     self.recover_assignment_key(key_start, key_output, colon)?;
+                    key_end = self.output.len() - 1; // explicit recovered separator
                     processed_value = self.parse_value(false)?;
                 }
             }
@@ -178,6 +194,20 @@ impl JsonRepairer {
                         self.error_kind("Colon expected", JsonRepairErrorKind::ColonExpected)
                     );
                 }
+            }
+            if let Some(position) = keys.observe(
+                &self.output,
+                frame_start,
+                key_output,
+                key_end,
+                key_start,
+                inferred,
+            ) {
+                return Err(self.error_at_kind(
+                    "Ambiguous inferred array key",
+                    position,
+                    JsonRepairErrorKind::ColonExpected,
+                ));
             }
         }
 

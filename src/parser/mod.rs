@@ -11,6 +11,7 @@ mod format;
 mod keyword;
 mod number;
 mod object;
+mod object_keys;
 mod string;
 mod toplevel;
 mod wrapper;
