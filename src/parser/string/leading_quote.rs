@@ -48,7 +48,7 @@ impl JsonRepairer {
         };
         match trim_space(after) {
             ['}', ..] => true,
-            [',', sibling @ ..] => final_sibling(trim_space(sibling)),
+            [',', sibling @ ..] => complete_siblings(trim_space(sibling)),
             _ => false,
         }
     }
@@ -61,31 +61,72 @@ fn trim_space(mut s: &[char]) -> &[char] {
     s
 }
 
-// Look at most one member ahead. Only accept a complete, plain quoted
-// key and scalar followed by the closing brace, not a truncated key/value.
-fn final_sibling(s: &[char]) -> bool {
-    let Some(after_key) = after_plain_string(s) else {
-        return false;
-    };
-    let [':', value @ ..] = trim_space(after_key) else {
-        return false;
-    };
-    let value = trim_space(value);
-    let rest = match value {
-        ['"', ..] => {
-            let Some(rest) = after_plain_string(value) else {
-                return false;
-            };
-            rest
+// Preserve the old one-scalar-member acceptance rule. A wider lookahead is
+// limited to an entirely plain, syntactically complete same-object suffix.
+// No recursion, repair or unbounded speculative rescan of later fields.
+fn complete_siblings(s: &[char]) -> bool {
+    if after_member_value(s)
+        .and_then(after_plain_scalar)
+        .is_some_and(|rest| matches!(trim_space(rest), ['}', ..]))
+    {
+        return true;
+    }
+    const MAX_SUFFIX_CHARS: usize = 8192;
+    let mut rest = &s[..s.len().min(MAX_SUFFIX_CHARS)];
+    loop {
+        let Some(value) = after_member_value(rest) else {
+            return false;
+        };
+        let Some(after_value) = after_plain_scalar(value).or_else(|| after_plain_array(value))
+        else {
+            return false;
+        };
+        match trim_space(after_value) {
+            ['}', ..] => return true,
+            [',', next @ ..] => rest = trim_space(next),
+            _ => return false,
         }
+    }
+}
+
+fn after_member_value(s: &[char]) -> Option<&[char]> {
+    let after_key = after_plain_string(s)?;
+    let [':', value @ ..] = trim_space(after_key) else {
+        return None;
+    };
+    Some(trim_space(value))
+}
+
+fn after_plain_scalar(value: &[char]) -> Option<&[char]> {
+    match value {
+        ['"', ..] => after_plain_string(value),
         ['t', 'r', 'u', 'e', rest @ ..]
         | ['f', 'a', 'l', 's', 'e', rest @ ..]
-        | ['n', 'u', 'l', 'l', rest @ ..] => rest,
-        ['0', rest @ ..] => rest,
-        ['1'..='9', ..] => &value[value.iter().take_while(|c| c.is_ascii_digit()).count()..],
-        _ => return false,
+        | ['n', 'u', 'l', 'l', rest @ ..]
+        | ['0', rest @ ..] => Some(rest),
+        ['1'..='9', ..] => Some(&value[value.iter().take_while(|c| c.is_ascii_digit()).count()..]),
+        _ => None,
+    }
+}
+
+// Listing metadata uses flat string arrays. Do not guess at escaped strings,
+// nested containers, missing separators, trailing commas or other repairs.
+fn after_plain_array(value: &[char]) -> Option<&[char]> {
+    let ['[', elements @ ..] = value else {
+        return None;
     };
-    matches!(trim_space(rest), ['}', ..])
+    let mut next = trim_space(elements);
+    if let [']', rest @ ..] = next {
+        return Some(rest);
+    }
+    loop {
+        let after = after_plain_string(next)?;
+        match trim_space(after) {
+            [']', rest @ ..] => return Some(rest),
+            [',', rest @ ..] => next = trim_space(rest),
+            _ => return None,
+        }
+    }
 }
 
 fn after_plain_string(s: &[char]) -> Option<&[char]> {
