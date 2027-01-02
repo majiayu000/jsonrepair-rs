@@ -1,3 +1,5 @@
+mod leading_quote;
+
 use crate::chars;
 use crate::error::JsonRepairErrorKind;
 
@@ -126,8 +128,7 @@ impl JsonRepairer {
                     && !is_key
                     && !is_wrapper_argument
                     && !skip_escape_chars
-                    && !self.options.is_strict()
-                    && self.is_inch_mark(input_start)
+                    && self.keeps_object_value_quote(input_start, embedded_quote_open)
                 {
                     self.parse_string_char(c)?;
                     continue;
@@ -702,31 +703,6 @@ impl JsonRepairer {
             slash_idx >= start + scheme.len()
                 && self.slice_eq_ignore_ascii_case(slash_idx - scheme.len(), slash_idx, scheme)
         })
-    }
-
-    // Only "(5'3")" as a whole object value has an unambiguous outer
-    // quote. Keep ')' as a delimiter everywhere else, including wrappers.
-    fn is_inch_mark(&self, start: usize) -> bool {
-        let ['"', '(', body @ ..] = &self.chars[start..self.pos] else {
-            return false;
-        };
-        let [')', '"', tail @ ..] = &self.chars[self.pos + 1..] else {
-            return false;
-        };
-
-        // Scan back over just the two digit runs, not the entire prefix
-        // at each possible embedded quote.
-        let Some(split) = body.iter().rposition(|c| !c.is_ascii_digit()) else {
-            return false;
-        };
-        split > 0
-            && split + 1 < body.len()
-            && body[split] == '\''
-            && body[..split].iter().rev().all(char::is_ascii_digit)
-            && matches!(
-                tail.iter().find(|&&c| !chars::is_whitespace(c)),
-                Some(',' | '}')
-            )
     }
 
     /// Look through trivia after a possible embedded closing quote.
