@@ -189,3 +189,156 @@ fn a_fence_like_suffix_need_not_be_a_wrapper() {
         assert_eq!(jsonrepair(input).unwrap(), expected, "{input:?}");
     }
 }
+
+#[test]
+fn nested_final_quote_retry_uses_all_open_containers_and_preserves_value_bytes() {
+    use jsonrepair_rs::{jsonrepair_reader_to_writer, jsonrepair_reader_to_writer_with_options};
+    for (pre, post) in [
+        ("```json", "```"),
+        ("```json\n", "\n```"),
+        ("```json\r\n", "\r\n```"),
+        ("```\n", "\n```"),
+    ] {
+        let ws = &pre[if pre.starts_with("```json") { 7 } else { 3 }..];
+        let tail = &post[..post.len() - 3];
+        for (prefix, closers) in [
+            (r#"{"diagnostics":[{"fix":"#, "}]}"),
+            (r#"{"diagnostics":{"fix":"#, "}}"),
+            (r#"[{"fix":"#, "}]"),
+            (r#"{"diagnostics":["#, "]}"),
+            (r#"{"diagnostics":[["#, "] ] }"),
+            (r#"{"previous":{"text":"[{}]\""},"rows":[{"fix":"#, "}]}"),
+        ] {
+            for text in [
+                "Correct it.",
+                "修正这个词。",
+                "字面量}]",
+                "one ``` two",
+                "a\"b",
+                "尾斜杠\\",
+                "[ok] {}",
+                "",
+                "  preserve spaces  ",
+                "line\nnext",
+                "🦀",
+            ] {
+                let encoded = serde_json::to_string(text).unwrap();
+                let valid = format!("{prefix}{encoded}{closers}");
+                let missing = format!("{prefix}{}{closers}", &encoded[..encoded.len() - 1]);
+                let wrapped = format!("{pre}{valid}{post}");
+                let broken = format!("{pre}{missing}{post}");
+                assert_eq!(jsonrepair(&valid).unwrap(), valid);
+                assert_eq!(
+                    jsonrepair_with_options(&valid, RepairOptions::strict()).unwrap(),
+                    valid
+                );
+                assert!(jsonrepair_with_options(&wrapped, RepairOptions::strict()).is_err());
+                assert_eq!(jsonrepair(&wrapped).unwrap(), format!("{ws}{valid}{tail}"));
+                let expected = format!("{ws}{valid}{tail}");
+                let output = jsonrepair(&broken).unwrap();
+                assert_eq!(output, expected, "{broken:?}");
+                assert_eq!(
+                    serde_json::from_str::<serde_json::Value>(&output).unwrap(),
+                    serde_json::from_str::<serde_json::Value>(&valid).unwrap()
+                );
+                let mut stream = Vec::new();
+                jsonrepair_reader_to_writer(broken.as_bytes(), &mut stream).unwrap();
+                assert_eq!(stream, output.as_bytes());
+                assert_eq!(jsonrepair(&output).unwrap(), output);
+                assert!(jsonrepair_with_options(&broken, RepairOptions::strict()).is_err());
+                let mut stream = Vec::new();
+                assert!(jsonrepair_reader_to_writer_with_options(
+                    broken.as_bytes(),
+                    &mut stream,
+                    RepairOptions::strict()
+                )
+                .is_err());
+                assert!(stream.is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn nested_fenced_retry_preserves_ambiguous_or_incomplete_tails() {
+    for (input, expected) in [
+        (
+            r#"```json{"outer":{"fix":"x}```"#,
+            r#"{"outer":{"fix":"x}```"}}"#,
+        ),
+        (
+            r#"```json{"diag":[{"fix":"x}]```"#,
+            r#"{"diag":[{"fix":"x}]```"}]}"#,
+        ),
+        (
+            r#"```json{"diag":[{"fix":"x}}]```"#,
+            r#"{"diag":[{"fix":"x}}]```"}]}"#,
+        ),
+        (
+            r#"```json{"diag":[{"fix":"x}]} ````"#,
+            r#"{"diag":[{"fix":"x}]} ````"}]}"#,
+        ),
+        (
+            r#"```json{"diag":[{"fix":"x}]} ``` trailing"#,
+            r#"{"diag":[{"fix":"x}]} ``` trailing"}]}"#,
+        ),
+        (
+            r#"```json{"diag":[{"fix":"x}]} ``` 2"#,
+            r#"{"diag":[{"fix":"x}]} ``` 2"}]}"#,
+        ),
+        (
+            r#"```json{foo:[{"fix":"x}]}```"#,
+            r#"{"foo":[{"fix":"x}]}```"}]}"#,
+        ),
+        (
+            r#"```json{"diag":[{"fix":"x\q}]} ```"#,
+            r#"{"diag":[{"fix":"xq}]} ```"}]}"#,
+        ),
+        (
+            r#"```json{"diag":[{"fix":"x\}]} ```"#,
+            r#"{"diag":[{"fix":"x}]} ```"}]}"#,
+        ),
+        (
+            r#"```json{"diag":[{"fix":"x}]} ``` ```"#,
+            r#"{"diag":[{"fix":"x}]} ``` ```"}]}"#,
+        ),
+        (
+            r#"```json{"diag":[{"fix":"x```}```b}]} ```"#,
+            r#"{"diag":[{"fix":"x```}```b}]} ```"}]}"#,
+        ),
+        (
+            r#"```json{"diag":[{"fix":"x}]}```b}]} ```"#,
+            r#"{"diag":[{"fix":"x}]}```b}]} ```"}]}"#,
+        ),
+        (
+            "```json\n{\"diag\":[{\"fix\":\"x}]} ```\n2\n```",
+            "\n{\"diag\":[{\"fix\":\"x}]} ```\\n2\\n```\"}]}",
+        ),
+    ] {
+        assert_eq!(jsonrepair(input).unwrap(), expected, "{input:?}");
+        assert_eq!(jsonrepair(expected).unwrap(), expected);
+        let mut stream = Vec::new();
+        jsonrepair_rs::jsonrepair_reader_to_writer(input.as_bytes(), &mut stream).unwrap();
+        assert_eq!(stream, expected.as_bytes());
+    }
+}
+
+#[test]
+fn nested_fenced_retry_does_not_reencode_valid_escapes_or_change_real_string_endings() {
+    for body in [
+        r#"{"outer":[{"fix":"\uD83E\uDD80\t\n\u0041\\\""}]}"#,
+        r#"{"outer":{"fix":"a}]} ``` b"}}"#,
+        r#"{"outer":{"fix":"a```b```"}}"#,
+    ] {
+        let wrapped = format!("```json\n{body}\n```");
+        assert_eq!(jsonrepair(&wrapped).unwrap(), format!("\n{body}\n"));
+        assert_eq!(jsonrepair(body).unwrap(), body);
+    }
+    let malformed = r#"```json{"outer":[{"fix":"\uD83E\uDD80\t\n\u0041\\\"}]}```"#;
+    let expected = r#"{"outer":[{"fix":"\uD83E\uDD80\t\n\u0041\\\""}]}"#;
+    assert_eq!(jsonrepair(malformed).unwrap(), expected);
+    assert_eq!(jsonrepair(expected).unwrap(), expected);
+    let mut buf = Vec::new();
+    jsonrepair_rs::jsonrepair_reader_to_writer(malformed.as_bytes(), &mut buf).unwrap();
+    assert_eq!(buf, expected.as_bytes());
+}
